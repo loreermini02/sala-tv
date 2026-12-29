@@ -48,7 +48,12 @@ end $$;
 create function pg_temp.ok(n text, x boolean) returns void language plpgsql as $$ begin raise notice '%  %', case when x then 'ok    ' else 'ERRORE' end, n; end $$;
 create function pg_temp.rifiuta(n text, q text, come text default '') returns void language plpgsql as $$ begin execute q; raise notice 'ERRORE  %', n; exception when others then raise notice '%  % (%)', case when sqlerrm like '%' || come || '%' then 'ok    ' else 'ERRORE' end, n, left(sqlerrm, 60); end $$;
 \o /dev/null
-select pg_temp.ok('tutti i temi hanno parole da cercare', (select count(*) = 63 from temi where cerca_it <> '' and cerca_en <> ''));
+select pg_temp.ok('tutti i temi hanno parole da cercare in dodici lingue', (select count(*) = 63 from temi where cerca ?& '{it,en,es,fr,de,pt,nl,pl,ro,ru,ja,ko}' and not exists (select 1 from jsonb_each_text(cerca) where value = '')));
+select pg_temp.ok('riconosce la lingua dal testo', lingua_di('Come funziona la borsa e perché non è per tutti: ecco gli errori della gente') = 'it' and lingua_di('How the stock market works and why you should care about it') = 'en'
+  and lingua_di('Cómo funciona la bolsa y por qué es para todos los que ahorran') = 'es' and lingua_di('Comment fonctionne la bourse et pourquoi les Français ne sont pas dans le marché') = 'fr'
+  and lingua_di('Wie die Börse funktioniert und warum das nicht für jeden ist') = 'de' and lingua_di('Como funciona a bolsa e por que não é para todos os que poupam em casa') = 'pt'
+  and lingua_di('Hoe de beurs werkt en waarom het niet voor iedereen is') = 'nl' and lingua_di('Jak działa giełda i dlaczego nie jest dla każdego, czy to się opłaca') = 'pl' and lingua_di('Cum funcționează bursa și de ce nu este pentru toți cei care economisesc') = 'ro');
+select pg_temp.ok('riconosce gli altri alfabeti, e poche parole non bastano', lingua_di('Как работает фондовый рынок и что это значит') = 'ru' and lingua_di('株式市場の仕組みをわかりやすく解説') = 'ja' and lingua_di('주식 시장은 어떻게 움직이나') = 'ko' and lingua_di('शेयर बाजार कैसे काम करता है') = 'altra' and lingua_di('Як працює фондовий ринок і чому це важливо') = 'altra' and lingua_di('MotoGP 2026 Mugello') is null and lingua_di('') is null and lingua_di(null) is null);
 select pg_temp.ok('senza chiave i giri non fanno niente', giro_canali() = 0 and giro_consigli() = 0);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001'; select prendi_sala();
 select pg_temp.rifiuta('senza chiave lo dice', $$select public.segui_canale('@canalea')$$, 'youtube: chiave');
@@ -100,6 +105,11 @@ select giro_consigli();
 select pg_temp.ok('consigli: via canali seguiti e anteprime', (select string_agg(id, ',') = 'sssssssss01' from video where origine = 'consiglio'));
 select pg_temp.ok('solo interessi accesi, italiano e inglese', (select count(*) = 2 and count(distinct lingua) = 2 and min(tema) = 'economia' from ricerche where tipo = 'consigli'));
 select pg_temp.ok('non ripete le stesse ricerche', giro_consigli() = 0 and (select count(*) = 2 from ricerche where tipo = 'consigli'));
+update interessi set stato = 'acceso'; update impostazioni set lingue_consigli = '{it,en,es,xx}'; select giro_consigli(1);
+select pg_temp.ok('una lingua appena scelta passa davanti', (select count(*) = 1 and min(lingua) in ('es', 'it', 'en') from ricerche where tipo = 'consigli' and (tema = 'storia' or lingua = 'es')));
+update interessi set stato = 'spento' where tema = 'storia'; delete from ricerche where tema = 'storia'; update impostazioni set lingue_consigli = '{es}'; select giro_consigli();
+select pg_temp.ok('una lingua nuova si cerca con le sue parole, una sconosciuta no', (select count(*) = 3 and max(parole) filter (where lingua = 'es') = 'economía' from ricerche where tipo = 'consigli'));
+delete from ricerche where lingua = 'es'; update impostazioni set lingue_consigli = '{it,en}';
 update video set aggiornato = now() - interval '26 days' where id in ('aaaaaaaaa06', 'sssssssss01'); insert into video (id, canale, titolo, origine, aggiornato) values ('rimossooooo', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Sparito', 'canale', now() - interval '26 days');
 select giro_canali();
 select pg_temp.ok('rinfresca i vecchi, segna i rimossi, non cambia origine', (select stato = 'rimosso' from video where id = 'rimossooooo') and (select origine = 'canale' and stato = 'ok' and aggiornato > now() - interval '1 day' from video where id = 'aaaaaaaaa06') and (select origine = 'consiglio' from video where id = 'sssssssss01'));

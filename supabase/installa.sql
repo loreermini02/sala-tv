@@ -35,7 +35,7 @@ create table if not exists public.temi (
 create table if not exists public.interessi (
   tema text primary key references public.temi,
   stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
-  peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),  -- automatico: decide l'algoritmo
+  peso text not null default 'normale' check (peso in ('poco', 'normale', 'molto')),  -- conta solo con impostazioni.pesi_automatici spento
   dal timestamptz not null default now()
 );
 
@@ -192,9 +192,9 @@ create table if not exists public.impostazioni (
   soglia_visto int not null default 95 check (soglia_visto between 50 and 100),
   archivia_dopo int not null default 10 check (archivia_dopo >= 0),   -- giorni; 0: mai
   consigli_accesi boolean not null default true,
-  consigli_al_giorno int not null default 5 check (consigli_al_giorno between 1 and 50),
-  consigli_per_canale int not null default 2 check (consigli_per_canale between 0 and 50),   -- al giorno; 0: nessun limite
-  consigli_canali int not null default 0 check (consigli_canali between 0 and 50),           -- canali diversi al giorno; 0: nessun limite
+  consigli_al_giorno int not null default 5 check (consigli_al_giorno between 1 and 20),
+  consigli_per_canale int not null default 2 check (consigli_per_canale between 1 and 5),   -- al giorno
+  consigli_canali int not null default 10 check (consigli_canali between 1 and 10),        -- canali diversi al giorno
   consigli_in_tema text not null default 'normale' check (consigli_in_tema in ('poco', 'normale', 'molto')),   -- la soglia di affinità
   finisci_video boolean not null default true,
   avviso_primo int not null default 15,
@@ -204,7 +204,8 @@ create table if not exists public.impostazioni (
   avviso_suono boolean not null default false,
   sottotitoli boolean not null default false,
   sottotitoli_lingua text not null default 'it',
-  lingue_consigli text[] not null default '{it,en}',
+  lingue_consigli text[] not null default '{it,en}',   -- vuoto: nessun consiglio
+  pesi_automatici boolean not null default true,       -- quanto pesa ogni interesse lo decide la Sala
   fuso text not null default 'Europe/Rome',
   fuso_domani text,
   fuso_domani_dal date,
@@ -212,6 +213,16 @@ create table if not exists public.impostazioni (
   ultimo_controllo timestamptz
 );
 insert into public.impostazioni default values on conflict do nothing;
+
+-- Per chi aveva le tabelle di prima: ogni numero dei consigli ha un massimo, e il peso automatico è un interruttore solo.
+alter table public.impostazioni add column if not exists pesi_automatici boolean not null default true, alter column consigli_canali set default 10,
+  drop constraint if exists impostazioni_consigli_al_giorno_check, drop constraint if exists impostazioni_consigli_per_canale_check, drop constraint if exists impostazioni_consigli_canali_check;
+update public.impostazioni set consigli_al_giorno = least(consigli_al_giorno, 20), consigli_per_canale = least(coalesce(nullif(consigli_per_canale, 0), 5), 5), consigli_canali = least(coalesce(nullif(consigli_canali, 0), 10), 10);
+alter table public.impostazioni add constraint impostazioni_consigli_al_giorno_check check (consigli_al_giorno between 1 and 20),
+  add constraint impostazioni_consigli_per_canale_check check (consigli_per_canale between 1 and 5), add constraint impostazioni_consigli_canali_check check (consigli_canali between 1 and 10);
+alter table public.interessi drop constraint if exists interessi_peso_check, alter column peso set default 'normale';
+update public.interessi set peso = 'normale' where peso = 'automatico';
+alter table public.interessi add constraint interessi_peso_check check (peso in ('poco', 'normale', 'molto'));
 
 -- ─── Funzioni ───
 create or replace function public.oggi_sala() returns date
@@ -222,7 +233,7 @@ alter table public.consigli add column if not exists giorno date not null defaul
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 2';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 3';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
@@ -385,7 +396,7 @@ begin;
 create extension if not exists http with schema extensions;
 create extension if not exists pg_cron;
 
-alter table public.temi add column if not exists cerca_it text, add column if not exists cerca_en text;
+alter table public.temi add column if not exists cerca jsonb not null default '{}', drop column if exists cerca_it, drop column if exists cerca_en;   -- per ogni lingua, con quali parole cercare
 alter table public.ricerche add column if not exists lingua text;
 alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
@@ -427,6 +438,32 @@ language sql immutable set search_path = '' as $$
   select case when count(*) >= 3 and min(s) = 0 then jsonb_agg(jsonb_build_array(s, t) order by s, n) else '[]'::jsonb end from c
 $$;
 
+-- Spesso YouTube non dice in che lingua è un video: si capisce dalle paroline di titolo e descrizione. Vuoto: troppo poco testo per dirlo.
+create or replace function public.lingua_di(p_testo text) returns text
+language sql immutable set search_path = '' as $$
+  with t as (select regexp_replace(lower(left(p_testo, 3000)), '(https?://|www\.|[@#])\S+', ' ', 'g') x),
+  p as (select w from t, regexp_split_to_table(x, '[^[:alpha:]]+') w where w <> ''),
+  l(lingua, parole) as (values
+    ('it', '{il,gli,che,di,è,per,non,sono,della,del,nel,nella,delle,dei,con,questo,questa,più,anche,come,perché,ecco,alla,al,dal,sul,ci,si,le,la,i,un,una,in,su,da,lo,se,o,e,a,ed,mi,tutti}'::text[]),
+    ('en', '{the,and,of,to,is,in,you,for,this,that,with,are,on,it,we,your,how,why,what,from,my,was,have,about,a,i,me,at,be,do}'),
+    ('es', '{el,los,las,y,de,que,es,por,para,con,en,del,una,este,esta,más,como,cómo,su,al,lo,qué,sus,muy,la,un,a,o,se,no,me,sobre}'),
+    ('fr', '{le,les,des,et,est,pour,dans,que,qui,une,du,sur,vous,nous,avec,ce,cette,pas,plus,au,aux,comment,je,en,la,a,se,me,son,tout,mais}'),
+    ('de', '{der,die,das,und,ist,nicht,ein,eine,mit,für,auf,von,zu,den,im,wir,ich,wie,auch,dem,des,sich,warum,hier,in,so,an}'),
+    ('pt', '{o,os,as,e,de,que,é,para,com,do,da,não,uma,um,em,no,na,dos,das,mais,você,por,seu,como,a,se,ao,sobre,isso,me}'),
+    ('nl', '{de,het,een,en,van,is,niet,voor,met,op,zijn,dat,wij,ook,hoe,deze,naar,aan,bij,ik,in,te,om,je,of}'),
+    ('pl', '{i,w,z,na,się,nie,jest,do,to,że,jak,dla,od,co,czy,po,przez,oraz,tym,ale,o,a,za,ma}'),
+    ('ro', '{și,în,de,la,cu,pe,nu,este,un,o,pentru,din,care,mai,sunt,ce,să,cum,ale,lui,a,la,se,am}'),
+    ('tr', '{ve,bir,bu,için,ile,da,de,ne,çok,daha,nasıl,en,gibi,olan,var,mi,ben,sizin,kadar,sonra}'),
+    ('id', '{yang,dan,di,ini,itu,untuk,dengan,dari,ke,tidak,ada,pada,adalah,saya,kami,bisa,akan,cara,juga,kita}')),
+  -- Solo le parole di quella lingua contano intere: quelle di più lingue si dividono.
+  peso as (select w, 1.0 / count(*) q from l, unnest(parole) w group by w),
+  voti as (select l.lingua, sum(peso.q) v from l, unnest(l.parole) u join p on p.w = u join peso on peso.w = u group by 1),
+  primi as (select lingua, v, lead(v, 1, 0) over (order by v desc, lingua) dopo from voti order by v desc, lingua limit 1)
+  select case when p_testo ~ '[가-힣]{2}' then 'ko' when p_testo ~ '[ぁ-ゖァ-ヺ]{2}' then 'ja' when p_testo ~ '[а-я]{2}' and p_testo ~* '[ыэё]|\m(что|это|как|для|или)\M' and p_testo !~* '[іїєґў]' then 'ru'
+    when (select length(regexp_replace(x, '[^[:alpha:]]', '', 'g')) > 8 and length(regexp_replace(x, '[^[:alpha:]]|[a-zà-ɏ]', '', 'g')) * 2 > length(regexp_replace(x, '[^[:alpha:]]', '', 'g')) from t) then 'altra'
+    else (select lingua from primi where v >= 2 and v >= dopo * 1.5) end
+$$;
+
 -- Legge i dettagli dei video e li salva. Dirette in corso e anteprime aspettano di essere finite.
 create or replace function public.prendi_video(p_id text[], p_origine text) returns int
 language plpgsql security definer set search_path = '' as $$
@@ -443,7 +480,8 @@ begin
       on conflict (id) do nothing;
     insert into public.video as x (id, canale, titolo, descrizione, durata, pubblicato, lingua, formato, capitoli, stato, origine)
       select v ->> 'id', v #>> '{snippet,channelId}', v #>> '{snippet,title}', coalesce(v #>> '{snippet,description}', ''), d, (v #>> '{snippet,publishedAt}')::timestamptz,
-        lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)),
+        coalesce(nullif(nullif(lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)), 'zxx'), 'und'),
+          public.lingua_di(concat_ws(E'\n', v #>> '{snippet,title}', v #>> '{snippet,description}'))),
         case when v ? 'liveStreamingDetails' then 'diretta'
           when d <= 180 and (v #>> '{player,embedHeight}')::numeric > (v #>> '{player,embedWidth}')::numeric then 'short' else 'video' end,
         public.capitoli_di(coalesce(v #>> '{snippet,description}', '')),
@@ -542,7 +580,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Ogni ora fino a 4 ricerche, 20 al giorno: il resto delle 100 è per cercare i canali.
--- Un tema acceso per volta, in una lingua per volta, cominciando da quello cercato meno di recente.
+-- Un tema acceso per volta, in una lingua per volta, cominciando da quello cercato meno di recente. Un tema o una lingua appena scelti passano davanti.
 create or replace function public.giro_consigli(p_quante int default 4) returns int
 language plpgsql security definer set search_path = '' as $$
 declare r record; dati jsonb; nuovi text[]; fatti int := 0; n int; imp public.impostazioni;
@@ -550,11 +588,11 @@ begin
   select * into imp from public.impostazioni;
   if not imp.consigli_accesi or not exists (select 1 from vault.secrets where name = 'sala_youtube') then return 0; end if;
   for r in
-    select t.id tema, l lingua, case l when 'it' then t.cerca_it else t.cerca_en end parole
+    select t.id tema, l lingua, t.cerca ->> l parole
     from public.interessi i join public.temi t on t.id = i.tema cross join unnest(imp.lingue_consigli) l
       left join lateral (select max(quando) q from public.ricerche s where s.tema = t.id and s.lingua = l) u on true
-    where i.stato = 'acceso' and l in ('it', 'en') and coalesce(u.q, '-infinity') < now() - interval '20 hours'
-    order by u.q nulls first, random()
+    where i.stato = 'acceso' and t.cerca ? l and coalesce(u.q, '-infinity') < now() - interval '20 hours'
+    order by u.q nulls first, least((select count(*) from public.ricerche s where s.tema = t.id), (select count(*) from public.ricerche s where s.lingua = l)), random()
     limit least(p_quante, 20 - (select count(*) from public.ricerche where tipo = 'consigli' and quando > now() - interval '24 hours'), 90 - public.ricerche_oggi())
   loop
     begin
@@ -657,7 +695,7 @@ begin
   return public.titoli_mancanti(10);
 end $$;
 
-revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
+revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
   public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
@@ -667,72 +705,72 @@ select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
 select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');
 select cron.schedule('sala-pulizia', '40 3 * * *', $$select public.pulisci(); delete from cron.job_run_details where end_time < now() - interval '7 days'$$);
 commit;
--- Con quali parole si cercano i video nuovi di ogni tema.
-update public.temi t set cerca_it = x.it, cerca_en = x.en from (values
-  ('ai', 'intelligenza artificiale', 'artificial intelligence'),
-  ('programmazione', 'programmazione software', 'programming software'),
-  ('tecnologia', 'tecnologia novità', 'technology explained'),
-  ('start-up', 'startup fondatori', 'startup founders'),
-  ('stampa-3d', 'stampa 3d', '3d printing'),
-  ('robotica', 'robotica robot', 'robotics'),
-  ('sicurezza-informatica', 'sicurezza informatica', 'cybersecurity'),
-  ('computer-e-smartphone', 'recensione computer smartphone', 'pc hardware review'),
-  ('videogiochi', 'videogiochi', 'video games analysis'),
-  ('elettronica', 'elettronica arduino', 'electronics project'),
-  ('scienza', 'scienza divulgazione', 'science explained'),
-  ('matematica', 'matematica', 'mathematics'),
-  ('fisica', 'fisica spiegata', 'physics explained'),
-  ('chimica', 'chimica spiegata', 'chemistry explained'),
-  ('biologia-e-animali', 'biologia animali natura', 'biology wildlife'),
-  ('spazio', 'astronomia spazio', 'space astronomy'),
-  ('medicina', 'medicina salute', 'medicine explained'),
-  ('psicologia', 'psicologia', 'psychology'),
-  ('ambiente', 'clima ambiente energia', 'climate energy'),
-  ('ingegneria', 'ingegneria come funziona', 'engineering explained'),
-  ('economia', 'economia', 'economics'),
-  ('finanza-personale', 'finanza personale investimenti', 'personal finance investing'),
-  ('lavoro-e-carriera', 'lavoro carriera consigli', 'career advice'),
-  ('marketing', 'marketing strategia', 'marketing strategy'),
-  ('storia', 'storia documentario', 'history documentary'),
-  ('attualita', 'notizie approfondimento', 'news analysis'),
-  ('politica', 'politica italiana', 'politics explained'),
-  ('geopolitica', 'geopolitica', 'geopolitics'),
-  ('diritto', 'diritto legge spiegata', 'law explained'),
-  ('cronaca-nera', 'cronaca nera casi', 'true crime'),
-  ('filosofia', 'filosofia', 'philosophy'),
-  ('religione-e-mitologia', 'mitologia religioni', 'mythology religion'),
-  ('studio-e-scuola', 'metodo di studio', 'study tips'),
-  ('famiglia', 'genitori figli educazione', 'parenting'),
-  ('palestra', 'palestra ipertrofia allenamento', 'hypertrophy training'),
-  ('corsa', 'corsa running allenamento', 'running training'),
-  ('calcio', 'calcio analisi tattica', 'football tactics'),
-  ('fantacalcio', 'fantacalcio consigli', 'fantasy serie a'),
-  ('basket', 'basket nba analisi', 'nba basketball analysis'),
-  ('tennis', 'tennis', 'tennis analysis'),
-  ('ciclismo', 'ciclismo', 'cycling'),
-  ('formula-1', 'formula 1 analisi', 'formula 1 analysis'),
-  ('motociclismo', 'motogp', 'motogp'),
-  ('sport-da-combattimento', 'boxe mma', 'boxing mma'),
-  ('montagna-e-sport-invernali', 'montagna escursioni sci', 'mountaineering skiing'),
-  ('cinema', 'cinema recensione film', 'film analysis'),
-  ('serie-tv-e-anime', 'serie tv anime recensione', 'tv series anime review'),
-  ('musica', 'musica analisi', 'music analysis'),
-  ('libri', 'libri consigli lettura', 'book review'),
-  ('arte', 'storia dell''arte', 'art history'),
-  ('design', 'design', 'design explained'),
-  ('architettura-e-casa', 'architettura casa', 'architecture'),
-  ('fotografia', 'fotografia', 'photography'),
-  ('comicita', 'stand up comedy italiana', 'stand up comedy'),
-  ('podcast-e-interviste', 'podcast intervista', 'long interview podcast'),
-  ('cucina', 'ricetta cucina', 'cooking recipe'),
-  ('alimentazione', 'alimentazione nutrizione', 'nutrition science'),
-  ('viaggi', 'viaggio documentario', 'travel documentary'),
-  ('auto-e-moto', 'prova auto', 'car review'),
-  ('fai-da-te', 'fai da te falegnameria', 'diy woodworking'),
-  ('moda-e-bellezza', 'moda stile', 'fashion style'),
-  ('scacchi-e-giochi-da-tavolo', 'scacchi giochi da tavolo', 'chess board games'),
-  ('lingue', 'imparare le lingue', 'language learning')
-) x(id, it, en) where x.id = t.id;
+-- Con quali parole si cercano i video nuovi di ogni tema, in ogni lingua che la pagina propone.
+update public.temi t set cerca = jsonb_build_object('it', x.it, 'en', x.en, 'es', x.es, 'fr', x.fr, 'de', x.de, 'pt', x.pt, 'nl', x.nl, 'pl', x.pl, 'ro', x.ro, 'ru', x.ru, 'ja', x.ja, 'ko', x.ko) from (values
+  ('ai', 'intelligenza artificiale', 'artificial intelligence', 'inteligencia artificial', 'intelligence artificielle', 'künstliche intelligenz', 'inteligência artificial', 'kunstmatige intelligentie', 'sztuczna inteligencja', 'inteligență artificială', 'искусственный интеллект', '人工知能 解説', '인공지능'),
+  ('programmazione', 'programmazione software', 'programming software', 'programación software', 'programmation logiciel', 'programmieren software', 'programação software', 'programmeren software', 'programowanie', 'programare software', 'программирование', 'プログラミング', '프로그래밍'),
+  ('tecnologia', 'tecnologia novità', 'technology explained', 'tecnología novedades', 'technologie nouveautés', 'technik erklärt', 'tecnologia novidades', 'technologie uitgelegd', 'technologia nowości', 'tehnologie noutăți', 'технологии новинки', 'テクノロジー 解説', '기술 리뷰'),
+  ('start-up', 'startup fondatori', 'startup founders', 'startups emprendedores', 'startups fondateurs', 'startup gründer', 'startups empreendedores', 'startup oprichters', 'startup założyciele', 'startup fondatori', 'стартап основатели', 'スタートアップ 起業', '스타트업 창업'),
+  ('stampa-3d', 'stampa 3d', '3d printing', 'impresión 3d', 'impression 3d', '3d druck', 'impressão 3d', '3d printen', 'druk 3d', 'imprimare 3d', '3d печать', '3dプリンター', '3d 프린팅'),
+  ('robotica', 'robotica robot', 'robotics', 'robótica robots', 'robotique robots', 'robotik roboter', 'robótica robôs', 'robotica robots', 'robotyka roboty', 'robotică roboți', 'робототехника роботы', 'ロボット工学', '로봇 공학'),
+  ('sicurezza-informatica', 'sicurezza informatica', 'cybersecurity', 'ciberseguridad', 'cybersécurité', 'it sicherheit cybersecurity', 'cibersegurança', 'cybersecurity uitgelegd', 'cyberbezpieczeństwo', 'securitate cibernetică', 'кибербезопасность', 'サイバーセキュリティ', '사이버 보안'),
+  ('computer-e-smartphone', 'recensione computer smartphone', 'pc hardware review', 'análisis ordenador móvil', 'test pc smartphone', 'test pc smartphone hardware', 'análise computador celular', 'pc smartphone review', 'recenzja komputer smartfon', 'recenzie laptop telefon', 'обзор компьютер смартфон', 'パソコン スマホ レビュー', '컴퓨터 스마트폰 리뷰'),
+  ('videogiochi', 'videogiochi', 'video games analysis', 'videojuegos análisis', 'jeux vidéo analyse', 'videospiele analyse', 'videogames análise', 'videogames analyse', 'gry wideo analiza', 'jocuri video analiză', 'видеоигры разбор', 'ゲーム 解説', '비디오 게임 분석'),
+  ('elettronica', 'elettronica arduino', 'electronics project', 'electrónica arduino', 'électronique arduino', 'elektronik arduino', 'eletrônica arduino', 'elektronica arduino', 'elektronika arduino', 'electronică arduino', 'электроника ардуино', '電子工作 arduino', '전자공학 아두이노'),
+  ('scienza', 'scienza divulgazione', 'science explained', 'ciencia divulgación', 'science vulgarisation', 'wissenschaft erklärt', 'ciência divulgação', 'wetenschap uitgelegd', 'nauka popularnonaukowy', 'știință explicată', 'наука просто', '科学 解説', '과학 이야기'),
+  ('matematica', 'matematica', 'mathematics', 'matemáticas', 'mathématiques', 'mathematik', 'matemática', 'wiskunde', 'matematyka', 'matematică', 'математика', '数学', '수학'),
+  ('fisica', 'fisica spiegata', 'physics explained', 'física explicada', 'physique expliquée', 'physik erklärt', 'física explicada', 'natuurkunde uitgelegd', 'fizyka wyjaśnienie', 'fizică explicată', 'физика просто', '物理学 解説', '물리학'),
+  ('chimica', 'chimica spiegata', 'chemistry explained', 'química explicada', 'chimie expliquée', 'chemie erklärt', 'química explicada', 'scheikunde uitgelegd', 'chemia wyjaśnienie', 'chimie explicată', 'химия просто', '化学 解説', '화학'),
+  ('biologia-e-animali', 'biologia animali natura', 'biology wildlife', 'biología animales naturaleza', 'biologie animaux nature', 'biologie tiere natur', 'biologia animais natureza', 'biologie dieren natuur', 'biologia zwierzęta przyroda', 'biologie animale natură', 'биология животные природа', '生物 動物 自然', '생물학 동물 자연'),
+  ('spazio', 'astronomia spazio', 'space astronomy', 'astronomía espacio', 'astronomie espace', 'astronomie weltraum', 'astronomia espaço', 'sterrenkunde ruimte', 'astronomia kosmos', 'astronomie spațiu', 'астрономия космос', '宇宙 天文学', '천문학 우주'),
+  ('medicina', 'medicina salute', 'medicine explained', 'medicina salud', 'médecine santé', 'medizin gesundheit', 'medicina saúde', 'geneeskunde gezondheid', 'medycyna zdrowie', 'medicină sănătate', 'медицина здоровье', '医学 健康', '의학 건강'),
+  ('psicologia', 'psicologia', 'psychology', 'psicología', 'psychologie', 'psychologie', 'psicologia', 'psychologie', 'psychologia', 'psihologie', 'психология', '心理学', '심리학'),
+  ('ambiente', 'clima ambiente energia', 'climate energy', 'clima medio ambiente energía', 'climat environnement énergie', 'klima umwelt energie', 'clima meio ambiente energia', 'klimaat milieu energie', 'klimat środowisko energia', 'climă mediu energie', 'климат экология энергия', '気候変動 環境 エネルギー', '기후 환경 에너지'),
+  ('ingegneria', 'ingegneria come funziona', 'engineering explained', 'ingeniería cómo funciona', 'ingénierie comment ça marche', 'ingenieurwesen technik erklärt', 'engenharia como funciona', 'techniek hoe werkt het', 'inżynieria jak to działa', 'inginerie cum funcționează', 'инженерия как это работает', '工学 仕組み', '공학 원리'),
+  ('economia', 'economia', 'economics', 'economía', 'économie', 'wirtschaft', 'economia', 'economie uitgelegd', 'ekonomia', 'economie explicată', 'экономика', '経済 解説', '경제'),
+  ('finanza-personale', 'finanza personale investimenti', 'personal finance investing', 'finanzas personales inversión', 'finances personnelles investissement', 'finanzen geldanlage', 'finanças pessoais investimentos', 'persoonlijke financiën beleggen', 'finanse osobiste inwestowanie', 'finanțe personale investiții', 'личные финансы инвестиции', '資産運用 投資', '재테크 투자'),
+  ('lavoro-e-carriera', 'lavoro carriera consigli', 'career advice', 'trabajo carrera consejos', 'travail carrière conseils', 'beruf karriere tipps', 'trabalho carreira dicas', 'werk carrière tips', 'praca kariera porady', 'carieră sfaturi job', 'карьера работа советы', 'キャリア 仕事術', '커리어 직장 조언'),
+  ('marketing', 'marketing strategia', 'marketing strategy', 'marketing estrategia', 'marketing stratégie', 'marketing strategie', 'marketing estratégia', 'marketing strategie', 'marketing strategia', 'marketing strategie', 'маркетинг стратегия', 'マーケティング 戦略', '마케팅 전략'),
+  ('storia', 'storia documentario', 'history documentary', 'historia documental', 'histoire documentaire', 'geschichte doku', 'história documentário', 'geschiedenis documentaire', 'historia dokument', 'istorie documentar', 'история документальный', '歴史 解説', '역사 다큐'),
+  ('attualita', 'notizie approfondimento', 'news analysis', 'noticias análisis', 'actualité décryptage', 'nachrichten analyse', 'notícias análise', 'nieuws analyse', 'wiadomości analiza', 'știri analiză', 'новости анализ', 'ニュース 解説', '뉴스 분석'),
+  ('politica', 'politica italiana', 'politics explained', 'política explicada', 'politique expliquée', 'politik erklärt', 'política explicada', 'politiek uitgelegd', 'polityka analiza', 'politică analiză', 'политика анализ', '政治 解説', '정치 해설'),
+  ('geopolitica', 'geopolitica', 'geopolitics', 'geopolítica', 'géopolitique', 'geopolitik', 'geopolítica', 'geopolitiek', 'geopolityka', 'geopolitică', 'геополитика', '地政学', '지정학'),
+  ('diritto', 'diritto legge spiegata', 'law explained', 'derecho leyes explicadas', 'droit loi expliquée', 'recht gesetz erklärt', 'direito leis explicadas', 'recht wet uitgelegd', 'prawo wyjaśnienie', 'drept legi explicate', 'право законы объяснение', '法律 解説', '법률 해설'),
+  ('cronaca-nera', 'cronaca nera casi', 'true crime', 'crímenes reales casos', 'affaires criminelles', 'true crime deutsch', 'crimes reais casos', 'true crime nederlands', 'kryminalne sprawy', 'cazuri criminale', 'криминальные истории', '事件 解説', '범죄 사건'),
+  ('filosofia', 'filosofia', 'philosophy', 'filosofía', 'philosophie', 'philosophie', 'filosofia', 'filosofie', 'filozofia', 'filosofie', 'философия', '哲学', '철학'),
+  ('religione-e-mitologia', 'mitologia religioni', 'mythology religion', 'mitología religiones', 'mythologie religions', 'mythologie religion', 'mitologia religiões', 'mythologie religie', 'mitologia religie', 'mitologie religii', 'мифология религия', '神話 宗教', '신화 종교'),
+  ('studio-e-scuola', 'metodo di studio', 'study tips', 'técnicas de estudio', 'méthode de travail études', 'lerntipps lernmethoden', 'técnicas de estudo', 'studietips', 'jak się uczyć', 'metode de învățat', 'как учиться', '勉強法', '공부법'),
+  ('famiglia', 'genitori figli educazione', 'parenting', 'crianza padres hijos', 'parentalité éducation enfants', 'eltern kinder erziehung', 'criação de filhos pais', 'opvoeding ouders kinderen', 'rodzice dzieci wychowanie', 'părinți copii educație', 'воспитание детей родители', '子育て', '육아'),
+  ('palestra', 'palestra ipertrofia allenamento', 'hypertrophy training', 'entrenamiento hipertrofia gimnasio', 'musculation hypertrophie', 'krafttraining muskelaufbau', 'treino hipertrofia academia', 'krachttraining spiermassa', 'trening siłowy hipertrofia', 'antrenament hipertrofie sală', 'тренировка гипертрофия', '筋トレ 筋肥大', '근비대 운동'),
+  ('corsa', 'corsa running allenamento', 'running training', 'correr running entrenamiento', 'course à pied entraînement', 'laufen lauftraining', 'corrida treino', 'hardlopen training', 'bieganie trening', 'alergare antrenament', 'бег тренировка', 'ランニング 練習', '러닝 훈련'),
+  ('calcio', 'calcio analisi tattica', 'football tactics', 'fútbol análisis táctico', 'football analyse tactique', 'fussball taktik analyse', 'futebol análise tática', 'voetbal tactiek analyse', 'piłka nożna analiza taktyczna', 'fotbal analiză tactică', 'футбол тактика разбор', 'サッカー 戦術', '축구 전술 분석'),
+  ('fantacalcio', 'fantacalcio consigli', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a', 'fantasy serie a'),
+  ('basket', 'basket nba analisi', 'nba basketball analysis', 'baloncesto nba análisis', 'basket nba analyse', 'basketball nba analyse', 'basquete nba análise', 'basketbal nba analyse', 'koszykówka nba analiza', 'baschet nba analiză', 'баскетбол нба разбор', 'バスケ nba 解説', '농구 nba 분석'),
+  ('tennis', 'tennis', 'tennis analysis', 'tenis', 'tennis analyse', 'tennis analyse', 'tênis', 'tennis analyse', 'tenis analiza', 'tenis analiză', 'теннис', 'テニス', '테니스'),
+  ('ciclismo', 'ciclismo', 'cycling', 'ciclismo', 'cyclisme', 'radsport', 'ciclismo', 'wielrennen', 'kolarstwo', 'ciclism', 'велоспорт', '自転車 ロードレース', '사이클 자전거'),
+  ('formula-1', 'formula 1 analisi', 'formula 1 analysis', 'fórmula 1 análisis', 'formule 1 analyse', 'formel 1 analyse', 'fórmula 1 análise', 'formule 1 analyse', 'formuła 1 analiza', 'formula 1 analiză', 'формула 1 разбор', 'f1 解説', '포뮬러 1 분석'),
+  ('motociclismo', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp', 'motogp'),
+  ('sport-da-combattimento', 'boxe mma', 'boxing mma', 'boxeo mma', 'boxe mma', 'boxen mma', 'boxe mma', 'boksen mma', 'boks mma', 'box mma', 'бокс мма', 'ボクシング 格闘技', '복싱 mma'),
+  ('montagna-e-sport-invernali', 'montagna escursioni sci', 'mountaineering skiing', 'montaña senderismo esquí', 'montagne randonnée ski', 'berge wandern ski', 'montanha trilha esqui', 'bergen wandelen skiën', 'góry wędrówki narty', 'munte drumeții schi', 'горы походы лыжи', '登山 スキー', '등산 스키'),
+  ('cinema', 'cinema recensione film', 'film analysis', 'cine análisis película', 'cinéma analyse film', 'film analyse kino', 'cinema análise filme', 'film analyse', 'analiza filmu kino', 'analiză film cinema', 'разбор фильма кино', '映画 解説', '영화 분석'),
+  ('serie-tv-e-anime', 'serie tv anime recensione', 'tv series anime review', 'series anime reseña', 'séries anime critique', 'serien anime review', 'séries anime análise', 'series anime bespreking', 'seriale anime recenzja', 'seriale anime recenzie', 'сериалы аниме обзор', 'ドラマ アニメ 感想', '드라마 애니 리뷰'),
+  ('musica', 'musica analisi', 'music analysis', 'música análisis', 'musique analyse', 'musik analyse', 'música análise', 'muziek analyse', 'muzyka analiza', 'muzică analiză', 'музыка разбор', '音楽 解説', '음악 분석'),
+  ('libri', 'libri consigli lettura', 'book review', 'libros reseña lectura', 'livres critique lecture', 'bücher rezension', 'livros resenha leitura', 'boeken recensie lezen', 'książki recenzja', 'cărți recenzie', 'книги обзор', '本 紹介 読書', '책 리뷰 독서'),
+  ('arte', 'storia dell''arte', 'art history', 'historia del arte', 'histoire de l''art', 'kunstgeschichte', 'história da arte', 'kunstgeschiedenis', 'historia sztuki', 'istoria artei', 'история искусства', '美術史', '미술사'),
+  ('design', 'design', 'design explained', 'diseño', 'design', 'design', 'design', 'design vormgeving', 'design projektowanie', 'design grafic', 'дизайн', 'デザイン 解説', '디자인'),
+  ('architettura-e-casa', 'architettura casa', 'architecture', 'arquitectura casa', 'architecture maison', 'architektur haus', 'arquitetura casa', 'architectuur huis', 'architektura dom', 'arhitectură casă', 'архитектура дом', '建築 住宅', '건축 집'),
+  ('fotografia', 'fotografia', 'photography', 'fotografía', 'photographie', 'fotografie', 'fotografia', 'fotografie tips', 'fotografia porady', 'fotografie sfaturi', 'фотография уроки', '写真 撮り方', '사진 촬영'),
+  ('comicita', 'stand up comedy italiana', 'stand up comedy', 'stand up comedy español', 'stand up humour', 'stand up comedy deutsch', 'stand up comédia', 'stand-up comedy nederlands', 'stand-up po polsku', 'stand-up românia', 'стендап', 'お笑い 漫才', '스탠드업 코미디'),
+  ('podcast-e-interviste', 'podcast intervista', 'long interview podcast', 'podcast entrevista', 'podcast interview', 'podcast interview deutsch', 'podcast entrevista', 'podcast interview nederlands', 'podcast wywiad', 'podcast interviu', 'подкаст интервью', 'ポッドキャスト 対談', '팟캐스트 인터뷰'),
+  ('cucina', 'ricetta cucina', 'cooking recipe', 'receta cocina', 'recette cuisine', 'rezept kochen', 'receita culinária', 'recept koken', 'przepis gotowanie', 'rețetă gătit', 'рецепт готовим', '料理 レシピ', '요리 레시피'),
+  ('alimentazione', 'alimentazione nutrizione', 'nutrition science', 'nutrición alimentación', 'nutrition alimentation', 'ernährung gesund', 'nutrição alimentação', 'voeding gezond', 'odżywianie dieta', 'nutriție alimentație', 'питание здоровье', '栄養学 食事', '영양 식단'),
+  ('viaggi', 'viaggio documentario', 'travel documentary', 'viaje documental', 'voyage documentaire', 'reise doku', 'viagem documentário', 'reis documentaire', 'podróż dokument', 'călătorie documentar', 'путешествие документальный', '旅行 ドキュメンタリー', '여행 다큐'),
+  ('auto-e-moto', 'prova auto', 'car review', 'prueba coche', 'essai voiture', 'auto test fahrbericht', 'teste carro', 'auto test review', 'test samochodu', 'test drive mașină', 'тест драйв', '試乗 レビュー', '자동차 시승기'),
+  ('fai-da-te', 'fai da te falegnameria', 'diy woodworking', 'bricolaje carpintería', 'bricolage menuiserie', 'heimwerken holz', 'faça você mesmo marcenaria', 'klussen houtbewerking', 'majsterkowanie stolarka', 'bricolaj tâmplărie', 'своими руками столярка', 'diy 木工', '목공 diy'),
+  ('moda-e-bellezza', 'moda stile', 'fashion style', 'moda estilo', 'mode style', 'mode stil', 'moda estilo', 'mode stijl', 'moda styl', 'modă stil', 'мода стиль', 'ファッション 着こなし', '패션 스타일'),
+  ('scacchi-e-giochi-da-tavolo', 'scacchi giochi da tavolo', 'chess board games', 'ajedrez juegos de mesa', 'échecs jeux de société', 'schach brettspiele', 'xadrez jogos de tabuleiro', 'schaken bordspellen', 'szachy gry planszowe', 'șah jocuri de societate', 'шахматы настольные игры', 'チェス ボードゲーム', '체스 보드게임'),
+  ('lingue', 'imparare le lingue', 'language learning', 'aprender idiomas', 'apprendre les langues', 'sprachen lernen', 'aprender idiomas', 'talen leren', 'nauka języków', 'învățarea limbilor străine', 'изучение языков', '語学 学習', '외국어 공부')
+) x(id, it, en, es, fr, de, pt, nl, pl, ro, ru, ja, ko) where x.id = t.id;
 -- Controlli finali: il risultato è la tabella che appare sotto.
 create or replace function pg_temp.prova(q text) returns text language plpgsql as $$
 declare r text;

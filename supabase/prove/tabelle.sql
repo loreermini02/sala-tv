@@ -18,7 +18,7 @@ select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');
 select pg_temp.rifiuta('senza accesso non si prende la Sala', 'select public.prendi_sala()');
-select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 2);
+select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 3);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('il primo la prende', prendi_sala());
 insert into canali (id, nome, seguito) values ('UCaaaaaaaaaaaaaaaaaaaaaa', 'Canale di prova', true);
@@ -44,9 +44,12 @@ select pg_temp.rifiuta('la chiave non si rilegge', 'select * from vault.secrets'
 select pg_temp.rifiuta('la lista dei temi non si cambia', $$delete from public.temi$$);
 select pg_temp.rifiuta('la pulizia non si lancia dalla pagina', 'select public.pulisci()');
 insert into interessi (tema, stato) values ('economia', 'acceso');
-select pg_temp.ok('un interesse nasce con peso automatico', (select peso = 'automatico' from interessi));
+select pg_temp.ok('i pesi li decide la Sala, finché non si vuole fare a mano', (select peso = 'normale' from interessi) and (select pesi_automatici from impostazioni));
 update interessi set peso = 'molto'; update impostazioni set consigli_al_giorno = 8, consigli_canali = 3, consigli_in_tema = 'molto', consigli_accesi = false;
 select pg_temp.ok('le impostazioni dei consigli si cambiano', (select consigli_al_giorno = 8 and not consigli_accesi from impostazioni));
+select pg_temp.rifiuta('più di 20 consigli al giorno', $$update public.impostazioni set consigli_al_giorno = 21$$);
+select pg_temp.rifiuta('più di 5 dallo stesso canale', $$update public.impostazioni set consigli_per_canale = 6$$);
+select pg_temp.rifiuta('canali senza limite', $$update public.impostazioni set consigli_canali = 0$$);
 select pg_temp.rifiuta('un peso inventato', $$update public.interessi set peso = 'tantissimo'$$);
 select pg_temp.ok('percentuali salvate a gruppi', salva_temi(jsonb_build_array(jsonb_build_object('id', 'aaaaaaaaaaa', 'modello', 'x', 'temi', '{"economia": 100}'::jsonb, 'impronta', '\x' || repeat('0a', 384)), jsonb_build_object('id', 'nonesistexx'))) = 1);
 select pg_temp.ok('impronta intera', (select octet_length(impronta) = 384 and temi = '{"economia": 100}' from video where id = 'aaaaaaaaaaa'));

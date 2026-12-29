@@ -4,7 +4,7 @@ begin;
 create extension if not exists http with schema extensions;
 create extension if not exists pg_cron;
 
-alter table public.temi add column if not exists cerca_it text, add column if not exists cerca_en text;
+alter table public.temi add column if not exists cerca jsonb not null default '{}', drop column if exists cerca_it, drop column if exists cerca_en;   -- per ogni lingua, con quali parole cercare
 alter table public.ricerche add column if not exists lingua text;
 alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
@@ -46,6 +46,32 @@ language sql immutable set search_path = '' as $$
   select case when count(*) >= 3 and min(s) = 0 then jsonb_agg(jsonb_build_array(s, t) order by s, n) else '[]'::jsonb end from c
 $$;
 
+-- Spesso YouTube non dice in che lingua è un video: si capisce dalle paroline di titolo e descrizione. Vuoto: troppo poco testo per dirlo.
+create or replace function public.lingua_di(p_testo text) returns text
+language sql immutable set search_path = '' as $$
+  with t as (select regexp_replace(lower(left(p_testo, 3000)), '(https?://|www\.|[@#])\S+', ' ', 'g') x),
+  p as (select w from t, regexp_split_to_table(x, '[^[:alpha:]]+') w where w <> ''),
+  l(lingua, parole) as (values
+    ('it', '{il,gli,che,di,è,per,non,sono,della,del,nel,nella,delle,dei,con,questo,questa,più,anche,come,perché,ecco,alla,al,dal,sul,ci,si,le,la,i,un,una,in,su,da,lo,se,o,e,a,ed,mi,tutti}'::text[]),
+    ('en', '{the,and,of,to,is,in,you,for,this,that,with,are,on,it,we,your,how,why,what,from,my,was,have,about,a,i,me,at,be,do}'),
+    ('es', '{el,los,las,y,de,que,es,por,para,con,en,del,una,este,esta,más,como,cómo,su,al,lo,qué,sus,muy,la,un,a,o,se,no,me,sobre}'),
+    ('fr', '{le,les,des,et,est,pour,dans,que,qui,une,du,sur,vous,nous,avec,ce,cette,pas,plus,au,aux,comment,je,en,la,a,se,me,son,tout,mais}'),
+    ('de', '{der,die,das,und,ist,nicht,ein,eine,mit,für,auf,von,zu,den,im,wir,ich,wie,auch,dem,des,sich,warum,hier,in,so,an}'),
+    ('pt', '{o,os,as,e,de,que,é,para,com,do,da,não,uma,um,em,no,na,dos,das,mais,você,por,seu,como,a,se,ao,sobre,isso,me}'),
+    ('nl', '{de,het,een,en,van,is,niet,voor,met,op,zijn,dat,wij,ook,hoe,deze,naar,aan,bij,ik,in,te,om,je,of}'),
+    ('pl', '{i,w,z,na,się,nie,jest,do,to,że,jak,dla,od,co,czy,po,przez,oraz,tym,ale,o,a,za,ma}'),
+    ('ro', '{și,în,de,la,cu,pe,nu,este,un,o,pentru,din,care,mai,sunt,ce,să,cum,ale,lui,a,la,se,am}'),
+    ('tr', '{ve,bir,bu,için,ile,da,de,ne,çok,daha,nasıl,en,gibi,olan,var,mi,ben,sizin,kadar,sonra}'),
+    ('id', '{yang,dan,di,ini,itu,untuk,dengan,dari,ke,tidak,ada,pada,adalah,saya,kami,bisa,akan,cara,juga,kita}')),
+  -- Solo le parole di quella lingua contano intere: quelle di più lingue si dividono.
+  peso as (select w, 1.0 / count(*) q from l, unnest(parole) w group by w),
+  voti as (select l.lingua, sum(peso.q) v from l, unnest(l.parole) u join p on p.w = u join peso on peso.w = u group by 1),
+  primi as (select lingua, v, lead(v, 1, 0) over (order by v desc, lingua) dopo from voti order by v desc, lingua limit 1)
+  select case when p_testo ~ '[가-힣]{2}' then 'ko' when p_testo ~ '[ぁ-ゖァ-ヺ]{2}' then 'ja' when p_testo ~ '[а-я]{2}' and p_testo ~* '[ыэё]|\m(что|это|как|для|или)\M' and p_testo !~* '[іїєґў]' then 'ru'
+    when (select length(regexp_replace(x, '[^[:alpha:]]', '', 'g')) > 8 and length(regexp_replace(x, '[^[:alpha:]]|[a-zà-ɏ]', '', 'g')) * 2 > length(regexp_replace(x, '[^[:alpha:]]', '', 'g')) from t) then 'altra'
+    else (select lingua from primi where v >= 2 and v >= dopo * 1.5) end
+$$;
+
 -- Legge i dettagli dei video e li salva. Dirette in corso e anteprime aspettano di essere finite.
 create or replace function public.prendi_video(p_id text[], p_origine text) returns int
 language plpgsql security definer set search_path = '' as $$
@@ -62,7 +88,8 @@ begin
       on conflict (id) do nothing;
     insert into public.video as x (id, canale, titolo, descrizione, durata, pubblicato, lingua, formato, capitoli, stato, origine)
       select v ->> 'id', v #>> '{snippet,channelId}', v #>> '{snippet,title}', coalesce(v #>> '{snippet,description}', ''), d, (v #>> '{snippet,publishedAt}')::timestamptz,
-        lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)),
+        coalesce(nullif(nullif(lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)), 'zxx'), 'und'),
+          public.lingua_di(concat_ws(E'\n', v #>> '{snippet,title}', v #>> '{snippet,description}'))),
         case when v ? 'liveStreamingDetails' then 'diretta'
           when d <= 180 and (v #>> '{player,embedHeight}')::numeric > (v #>> '{player,embedWidth}')::numeric then 'short' else 'video' end,
         public.capitoli_di(coalesce(v #>> '{snippet,description}', '')),
@@ -161,7 +188,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Ogni ora fino a 4 ricerche, 20 al giorno: il resto delle 100 è per cercare i canali.
--- Un tema acceso per volta, in una lingua per volta, cominciando da quello cercato meno di recente.
+-- Un tema acceso per volta, in una lingua per volta, cominciando da quello cercato meno di recente. Un tema o una lingua appena scelti passano davanti.
 create or replace function public.giro_consigli(p_quante int default 4) returns int
 language plpgsql security definer set search_path = '' as $$
 declare r record; dati jsonb; nuovi text[]; fatti int := 0; n int; imp public.impostazioni;
@@ -169,11 +196,11 @@ begin
   select * into imp from public.impostazioni;
   if not imp.consigli_accesi or not exists (select 1 from vault.secrets where name = 'sala_youtube') then return 0; end if;
   for r in
-    select t.id tema, l lingua, case l when 'it' then t.cerca_it else t.cerca_en end parole
+    select t.id tema, l lingua, t.cerca ->> l parole
     from public.interessi i join public.temi t on t.id = i.tema cross join unnest(imp.lingue_consigli) l
       left join lateral (select max(quando) q from public.ricerche s where s.tema = t.id and s.lingua = l) u on true
-    where i.stato = 'acceso' and l in ('it', 'en') and coalesce(u.q, '-infinity') < now() - interval '20 hours'
-    order by u.q nulls first, random()
+    where i.stato = 'acceso' and t.cerca ? l and coalesce(u.q, '-infinity') < now() - interval '20 hours'
+    order by u.q nulls first, least((select count(*) from public.ricerche s where s.tema = t.id), (select count(*) from public.ricerche s where s.lingua = l)), random()
     limit least(p_quante, 20 - (select count(*) from public.ricerche where tipo = 'consigli' and quando > now() - interval '24 hours'), 90 - public.ricerche_oggi())
   loop
     begin
@@ -276,7 +303,7 @@ begin
   return public.titoli_mancanti(10);
 end $$;
 
-revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
+revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
   public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;

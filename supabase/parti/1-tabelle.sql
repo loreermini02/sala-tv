@@ -35,7 +35,7 @@ create table if not exists public.temi (
 create table if not exists public.interessi (
   tema text primary key references public.temi,
   stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
-  peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),  -- automatico: decide l'algoritmo
+  peso text not null default 'normale' check (peso in ('poco', 'normale', 'molto')),  -- conta solo con impostazioni.pesi_automatici spento
   dal timestamptz not null default now()
 );
 
@@ -192,9 +192,9 @@ create table if not exists public.impostazioni (
   soglia_visto int not null default 95 check (soglia_visto between 50 and 100),
   archivia_dopo int not null default 10 check (archivia_dopo >= 0),   -- giorni; 0: mai
   consigli_accesi boolean not null default true,
-  consigli_al_giorno int not null default 5 check (consigli_al_giorno between 1 and 50),
-  consigli_per_canale int not null default 2 check (consigli_per_canale between 0 and 50),   -- al giorno; 0: nessun limite
-  consigli_canali int not null default 0 check (consigli_canali between 0 and 50),           -- canali diversi al giorno; 0: nessun limite
+  consigli_al_giorno int not null default 5 check (consigli_al_giorno between 1 and 20),
+  consigli_per_canale int not null default 2 check (consigli_per_canale between 1 and 5),   -- al giorno
+  consigli_canali int not null default 10 check (consigli_canali between 1 and 10),        -- canali diversi al giorno
   consigli_in_tema text not null default 'normale' check (consigli_in_tema in ('poco', 'normale', 'molto')),   -- la soglia di affinità
   finisci_video boolean not null default true,
   avviso_primo int not null default 15,
@@ -204,7 +204,8 @@ create table if not exists public.impostazioni (
   avviso_suono boolean not null default false,
   sottotitoli boolean not null default false,
   sottotitoli_lingua text not null default 'it',
-  lingue_consigli text[] not null default '{it,en}',
+  lingue_consigli text[] not null default '{it,en}',   -- vuoto: nessun consiglio
+  pesi_automatici boolean not null default true,       -- quanto pesa ogni interesse lo decide la Sala
   fuso text not null default 'Europe/Rome',
   fuso_domani text,
   fuso_domani_dal date,
@@ -212,6 +213,16 @@ create table if not exists public.impostazioni (
   ultimo_controllo timestamptz
 );
 insert into public.impostazioni default values on conflict do nothing;
+
+-- Per chi aveva le tabelle di prima: ogni numero dei consigli ha un massimo, e il peso automatico è un interruttore solo.
+alter table public.impostazioni add column if not exists pesi_automatici boolean not null default true, alter column consigli_canali set default 10,
+  drop constraint if exists impostazioni_consigli_al_giorno_check, drop constraint if exists impostazioni_consigli_per_canale_check, drop constraint if exists impostazioni_consigli_canali_check;
+update public.impostazioni set consigli_al_giorno = least(consigli_al_giorno, 20), consigli_per_canale = least(coalesce(nullif(consigli_per_canale, 0), 5), 5), consigli_canali = least(coalesce(nullif(consigli_canali, 0), 10), 10);
+alter table public.impostazioni add constraint impostazioni_consigli_al_giorno_check check (consigli_al_giorno between 1 and 20),
+  add constraint impostazioni_consigli_per_canale_check check (consigli_per_canale between 1 and 5), add constraint impostazioni_consigli_canali_check check (consigli_canali between 1 and 10);
+alter table public.interessi drop constraint if exists interessi_peso_check, alter column peso set default 'normale';
+update public.interessi set peso = 'normale' where peso = 'automatico';
+alter table public.interessi add constraint interessi_peso_check check (peso in ('poco', 'normale', 'molto'));
 
 -- ─── Funzioni ───
 create or replace function public.oggi_sala() returns date
@@ -222,7 +233,7 @@ alter table public.consigli add column if not exists giorno date not null defaul
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 2';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 3';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
