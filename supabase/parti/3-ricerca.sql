@@ -9,6 +9,9 @@ alter table public.ricerche add column if not exists lingua text;
 alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
 
+-- Se la chiave è già nella cassaforte, la pagina lo sa.
+update public.impostazioni set chiave_youtube_fine = right(k.decrypted_secret, 4) from vault.decrypted_secrets k where k.name = 'sala_youtube' and chiave_youtube_fine is null;
+
 -- Una domanda a YouTube. La chiave viaggia nell'intestazione, non nell'indirizzo.
 create or replace function public.yt(p_cosa text, p_dati jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$

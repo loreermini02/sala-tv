@@ -228,6 +228,17 @@ create or replace function public.versione_sala() returns int language sql immut
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
 insert into public.regole (generale, oggi) values (true, '{"giorni": [{}, {}, {}, {}, {}, {}, {}]}') on conflict do nothing;
 
+-- Le percentuali le calcola la pagina e le salva a gruppi.
+create or replace function public.salva_temi(p jsonb) returns int
+language plpgsql set search_path = '' as $$
+declare n int;
+begin
+  update public.video v set temi = x.temi, impronta = x.impronta, modello = x.modello
+    from jsonb_to_recordset(p) x(id text, temi jsonb, impronta bytea, modello text) where v.id = x.id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- Segna i secondi guardati. Risponde falso se si sta guardando altrove: allora qui ci si ferma.
 create or replace function public.segna(p_video text, p_regola uuid, p_secondi int, p_punto int, p_dispositivo uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -299,7 +310,7 @@ begin
 end $$;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cento(jsonb), public.oggi_sala(),
-  public.segna(text, uuid, int, int, uuid), public.guarda_qui(uuid), public.salva_chiave_youtube(text) to authenticated;
+  public.segna(text, uuid, int, int, uuid), public.guarda_qui(uuid), public.salva_chiave_youtube(text), public.salva_temi(jsonb) to authenticated;
 grant execute on function public.versione_sala() to anon, authenticated;
 commit;
 -- I 63 temi della lista fissa.
@@ -378,6 +389,9 @@ alter table public.temi add column if not exists cerca_it text, add column if no
 alter table public.ricerche add column if not exists lingua text;
 alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
+
+-- Se la chiave è già nella cassaforte, la pagina lo sa.
+update public.impostazioni set chiave_youtube_fine = right(k.decrypted_secret, 4) from vault.decrypted_secrets k where k.name = 'sala_youtube' and chiave_youtube_fine is null;
 
 -- Una domanda a YouTube. La chiave viaggia nell'intestazione, non nell'indirizzo.
 create or replace function public.yt(p_cosa text, p_dati jsonb) returns jsonb

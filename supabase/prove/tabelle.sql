@@ -48,6 +48,8 @@ select pg_temp.ok('un interesse nasce con peso automatico', (select peso = 'auto
 update interessi set peso = 'molto'; update impostazioni set consigli_al_giorno = 8, consigli_canali = 3, consigli_in_tema = 'molto', consigli_accesi = false;
 select pg_temp.ok('le impostazioni dei consigli si cambiano', (select consigli_al_giorno = 8 and not consigli_accesi from impostazioni));
 select pg_temp.rifiuta('un peso inventato', $$update public.interessi set peso = 'tantissimo'$$);
+select pg_temp.ok('percentuali salvate a gruppi', salva_temi(jsonb_build_array(jsonb_build_object('id', 'aaaaaaaaaaa', 'modello', 'x', 'temi', '{"economia": 100}'::jsonb, 'impronta', '\x' || repeat('0a', 384)), jsonb_build_object('id', 'nonesistexx'))) = 1);
+select pg_temp.ok('impronta intera', (select octet_length(impronta) = 384 and temi = '{"economia": 100}' from video where id = 'aaaaaaaaaaa'));
 set sala.chi = '00000000-0000-0000-0000-000000000002';
 select pg_temp.ok('un altro non la può prendere', not prendi_sala());
 select pg_temp.ok('un altro non vede niente', (select count(*) = 0 from video) and (select count(*) = 0 from impostazioni) and (select count(*) = 0 from proprietario));
