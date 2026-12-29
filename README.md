@@ -12,6 +12,7 @@ Al primo avvio ti accompagna passo per passo. Non serve installare niente né sa
 
 - Entrano i video dei canali che segui, con le regole che decidi tu.
 - I video nuovi vengono proposti solo se sono in tema con i tuoi interessi. Visualizzazioni e iscritti non contano.
+- Quanto pesa ogni interesse lo scegli tu, oppure lo impara la Sala da quello che guardi. Decidi anche quanti video nuovi al giorno e in quali lingue.
 - La Sala capisce di cosa parla un video da titolo e descrizione, con un piccolo modello che gira nel tuo browser. La prima volta scarica circa 165 MB, poi restano sul computer.
 - I tuoi dati stanno nel tuo progetto Supabase gratuito. Nessun altro li vede.
 - I video si guardano nel player di YouTube.
