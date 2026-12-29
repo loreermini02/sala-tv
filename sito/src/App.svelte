@@ -1,0 +1,84 @@
+<script>
+  import { tick } from 'svelte';
+  import { sala } from './lib/sala.svelte.js';
+  import { rotta, vai, altezze, chiave } from './lib/rotta.svelte.js';
+  import { sale } from './lib/moto.js';
+  import Icona from './pezzi/Icona.svelte';
+  import Home from './pagine/Home.svelte';
+  import Video from './pagine/Video.svelte';
+  import Canali from './pagine/Canali.svelte';
+  import Canale from './pagine/Canale.svelte';
+  import Elenco from './pagine/Elenco.svelte';
+  import Impostazioni from './pagine/Impostazioni.svelte';
+  import Avvio from './pagine/Avvio.svelte';
+  import Guasto from './pagine/Guasto.svelte';
+
+  const VOCI = [['home', 'Home'], ['visti', 'Visti'], ['canali', 'Canali'], ['archivio', 'Archivio']];
+  const RIGHE = {
+    rete: ['Supabase non risponde.', 'Le modifiche restano su questo computer e si salvano da sole appena torna.'],
+    nonSalvato: ['Non salvato.', 'Una modifica non è arrivata a Supabase. Riprova.'],
+    ytChiave: ['Google rifiuta la chiave di YouTube.', 'Finché non la cambi non arrivano video nuovi.', 'Cambia chiave'],
+    ytFinite: ['Ricerche di YouTube finite per oggi.', 'Tornano domani mattina.'],
+    ytRete: ['YouTube non ha risposto all’ultimo controllo.', 'La Sala riprova ogni ora.']
+  };
+  let corpo = $state();
+  // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
+  $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') ? ultimo : 0); }; });
+  let ultimo = 0;
+  $effect(() => { const v = rotta.pagina === 'video' && sala.perId.get(rotta.id); document.title = v ? v.titolo + ' · Sala' : 'Sala'; });
+  let riga = $derived(sala.riga && RIGHE[sala.riga]);
+</script>
+
+{#if sala.fase === 'avvio'}<Avvio />
+{:else if sala.fase === 'guasto' || (!sala.internet && !(rotta.pagina === 'video' && sala.ultima))}<Guasto />
+{:else}
+  <div class="sala">
+    <nav aria-label="Sezioni">
+      <div class="marchio">Sala</div>
+      {#each VOCI as [k, nome] (k)}<a href="#/{k}" aria-current={rotta.pagina === k ? 'page' : undefined}><Icona nome={k} />{nome}</a>{/each}
+      <a class="fondo" href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>
+    </nav>
+    <div class="resto">
+      {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
+      <main class={{ scuro: rotta.pagina === 'video' }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
+        {#if sala.fase === 'apre'}<div class="vuoti griglia" aria-label="La Sala si apre" role="status">{#each { length: 6 } as _, i (i)}<div><i></i><b></b></div>{/each}</div>
+        {:else if rotta.pagina === 'video'}{#key rotta.id}<Video id={rotta.id} />{/key}
+        {:else if rotta.pagina === 'canali'}<Canali />
+        {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}
+        {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
+        {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
+        {:else}<Home />{/if}
+      </main>
+    </div>
+  </div>
+{/if}
+{#if sala.nota}
+  <div class="nota-giu" role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { sala.nota.annulla(); sala.nota = null; }}>Annulla</button>{/if}</div>
+{/if}
+
+<style>
+  .sala { display: flex; height: 100%; }
+  nav { flex: none; width: 208px; display: flex; flex-direction: column; gap: 6px; padding: 22px 14px; background: var(--prugna); color: #F7EAF3; overflow-y: auto; }
+  .marchio { padding: 0 12px 20px; font: 700 26px/1.45 var(--titoli); }
+  nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; border-radius: 10px; padding: 0 12px; color: inherit; text-decoration: none; }
+  nav a:hover { background: #4E1A3F; }
+  nav a[aria-current] { background: #6B2456; }
+  .fondo { margin-top: auto; }
+  .resto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #CDB2C4 transparent; }
+  .scuro { background: #160811; scrollbar-color: #5C3A4D transparent; }
+  .riga { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; min-height: 48px; background: var(--avviso); padding: 4px 16px; }
+  .riga .link { color: var(--testo); font-weight: 700; }
+  .nota-giu { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 9; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); min-height: 52px; border: 1px solid #8A5F7B; border-radius: 14px; background: var(--testo); color: #fff; padding: 4px 20px; font-weight: 600; }
+  .nota-giu button { min-height: 44px; padding: 0 4px 0 12px; color: #FFB08A; font-weight: 700; }
+  .vuoti { padding: 86px var(--lato) 0; animation: respira 1.6s ease-in-out infinite; }
+  .vuoti i { display: block; aspect-ratio: 16 / 9; border-radius: 12px; background: #EADDE6; }
+  .vuoti b { display: block; width: 70%; height: 14px; margin-top: 12px; border-radius: 7px; background: #EADDE6; }
+  @media (max-width: 760px) {
+    .sala { flex-direction: column-reverse; }
+    nav { width: auto; flex-direction: row; justify-content: space-between; padding: 6px; overflow-x: auto; }
+    .marchio { display: none; }
+    nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 8px; font-size: 13px; }
+    .fondo { margin: 0; }
+  }
+</style>

@@ -1,0 +1,154 @@
+<script module>
+  // Fuori dalla pagina, così tornando da un video si ritrova tutto com'era.
+  let stato = $state({ q: '', filtro: 'tutti', ora: 0, riprendi: 3 });
+</script>
+<script>
+  import { sala } from '../lib/sala.svelte.js';
+  import { vai } from '../lib/rotta.svelte.js';
+  import { piano, quando, ora, conta, minuto, videoDa } from '../lib/testi.js';
+  import { tipoDi } from '../lib/rete.js';
+  import { apre } from '../lib/moto.js';
+  import Icona from '../pezzi/Icona.svelte';
+  import Copertina from '../pezzi/Copertina.svelte';
+  import Griglia from '../pezzi/Griglia.svelte';
+
+  let parole = $derived(piano(stato.q).split(/\s+/).filter(Boolean)), cercando = $derived(parole.length > 0);
+  // Un filtro per ogni interesse acceso che ha davvero dei video: la Sala lo ritiene presente se vale almeno 30%.
+  let filtri = $derived(sala.accesi.map((i) => ({ id: i.tema, nome: sala.temaDi.get(i.tema)?.nome, n: sala.home.filter((v) => v.temi?.[i.tema] >= 30).length })).filter((f) => f.n).sort((a, b) => b.n - a.n));
+  let filtro = $derived(filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');
+  let lista = $derived(cercando ? sala.schede.filter((v) => parole.every((p) => v.cerca.includes(p))) : filtro === 'tutti' ? sala.home : sala.home.filter((v) => v.temi?.[filtro] >= 30));
+  let titolo = $derived(cercando ? (lista.length ? conta(lista.length) + ' per «' + stato.q.trim() + '»' : 'Niente per «' + stato.q.trim() + '»') : filtro === 'tutti' ? 'Ultimi video' : filtri.find((f) => f.id === filtro).nome);
+  let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
+  let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
+  let lavoro = $derived(sala.cerca ? 'Cerco video nuovi per i tuoi interessi…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
+    : sala.conti.fase === 'conta' ? 'Capisco di cosa parlano i video: ' + sala.conti.fatti + ' di ' + sala.conti.tot : sala.conti.fase === 'errore' ? 'Non sono riuscita a calcolare i temi. Riprovo alla prossima apertura.' : '');
+
+  let aggiungi = $state(false), link = $state(''), errore = $state(''), aspetto = $state(false);
+  async function aggiungiVideo(e) {
+    e.preventDefault(); errore = '';
+    const id = videoDa(link);
+    if (!id) { errore = 'Non sembra il link di un video di YouTube.'; return; }
+    aspetto = true;
+    try { if (await sala.aggiungiVideo(id)) { aggiungi = false; link = ''; sala.avverti('Video aggiunto: è il primo in Home.'); } else errore = 'YouTube non lo trova: può essere privato, rimosso o non ancora uscito.'; }
+    catch (x) { errore = { ytChiave: 'Google rifiuta la chiave di YouTube.', ytFinite: 'Le richieste a YouTube sono finite per oggi.' }[tipoDi(x)] || 'Non ci sono riuscita. Riprova tra poco.'; }
+    aspetto = false;
+  }
+</script>
+
+<div class="testa">
+  <div class="cerca"><label for="cerca" class="solo-voce">Cerca un video</label><span class="lente"><Icona nome="cerca" lato={20} /></span>
+    <input id="cerca" type="text" autocomplete="off" spellcheck="false" bind:value={stato.q} placeholder="Cerca titolo, canale o argomento">
+    {#if stato.q}<button class="tondo" aria-label="Cancella la ricerca" onclick={() => { stato.q = ''; }}><Icona nome="via" lato={18} /></button>{/if}</div>
+  <button class="nuovo" aria-expanded={aggiungi} onclick={() => { aggiungi = !aggiungi; errore = ''; }}><Icona nome={aggiungi ? 'via' : 'piu'} lato={18} />{aggiungi ? 'Chiudi' : 'Aggiungi un video'}</button>
+</div>
+<div class="onde" aria-hidden="true"></div>
+
+{#if aggiungi}
+  <form class="aggiungi" onsubmit={aggiungiVideo} transition:apre>
+    <label class="etichetta" for="link">Link del video, anche di un canale che non segui</label>
+    <!-- svelte-ignore a11y_autofocus -->
+    <div class="fila"><input id="link" class="campo" type="text" autocomplete="off" spellcheck="false" autofocus bind:value={link} placeholder="https://www.youtube.com/watch?v=…"><button class="tasto forte" disabled={aspetto || !link.trim()}>{aspetto ? 'Un momento…' : 'Aggiungi'}</button></div>
+    {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
+  </form>
+{/if}
+
+<div class="home entra">
+  {#if !cercando && filtri.length}
+    <div class="scelte" role="group" aria-label="Filtri">
+      <button class="scelta" aria-pressed={filtro === 'tutti'} onclick={() => { stato.filtro = 'tutti'; }}>Tutti</button>
+      {#each filtri as f (f.id)}<button class="scelta" aria-pressed={filtro === f.id} onclick={() => { stato.filtro = f.id; }}>{f.nome}</button>{/each}
+    </div>
+  {/if}
+  {#if lavoro}<div class="lavoro nota" role="status"><span class="punto"></span>{lavoro}</div>{/if}
+
+  {#if !cercando && filtro === 'tutti'}
+    {#if sala.proposta}
+      <div class="riquadro proposta" transition:apre><span>Ultimamente hai guardato {sala.proposta.video} video di <strong>{sala.proposta.nome}</strong>. Lo aggiungo ai tuoi interessi?</span>
+        <span class="fila"><button class="tasto forte" onclick={() => sala.interesse(sala.proposta.tema, 'acceso')}>Sì, aggiungilo</button><button class="tasto vuoto" onclick={() => sala.interesse(sala.proposta.tema, 'rifiutato')}>No</button></span></div>
+    {/if}
+    {#if t || sala.riprendi.length}
+      <div class={['alto', { due: t && sala.riprendi.length }]}>
+        {#if t}
+          <section aria-label="Per te">
+            <div class="capo"><h2>Per te</h2>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Consiglio precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Consiglio successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
+            {#key t.id}<div class="entra grande">
+              <a href="#/video/{t.id}" aria-label={t.titolo}><Copertina v={t} grande subito /></a>
+              <div class="accanto"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a>
+              <div class="chi"><a class="canale" href="#/canale/{t.canale}">{t.nome}</a>, {quando(t.pubblicato)}</div>
+              <div class="fila sotto"><span class="tema" title="Percentuale calcolata dalla Sala">{t.perche}</span><button class="link" onclick={() => sala.esito(t.id, 'non_interessa')}>Non mi interessa</button></div></div>
+            </div>{/key}
+          </section>
+        {/if}
+        {#if sala.riprendi.length}
+          <section aria-label="Da riprendere">
+            <div class="capo"><h2>Da riprendere</h2></div>
+            <div class="ripresi">
+              {#each sala.riprendi.slice(0, stato.riprendi) as v (v.id)}
+                <a href="#/video/{v.id}" class="ripreso"><span class="mini"><Copertina {v} /></span><span class="testo"><span class="righe2 forte">{v.titolo}</span><span class="nota">{v.nome}</span><span class="da">Riprendi da {minuto(v.vista.punto)}</span></span></a>
+              {/each}
+              {#if sala.riprendi.length > stato.riprendi}<button class="tasto" onclick={() => { stato.riprendi = 99; }}>Mostra gli altri {sala.riprendi.length - stato.riprendi}</button>{/if}
+            </div>
+          </section>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+
+  {#if !cercando && !sala.schede.length && !sala.seguiti.length}
+    <div class="invito"><h1>Comincia da un canale</h1><p>Qui arrivano i video dei canali che scegli tu, e di nessun altro.</p><button class="tasto forte" onclick={() => vai('canali')}>Aggiungi il primo canale</button></div>
+  {:else}
+    <div class="capo"><h2>{titolo}</h2>{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
+    {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} />
+    {:else}<p class="nota">{cercando ? 'Ho cercato in tutti i video della Sala, visti e archivio compresi.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
+    <div class="coda nota">{cercando ? 'Cercato in tutta la Sala, visti e archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>
+  {/if}
+</div>
+
+<style>
+  .testa { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--prugna); padding: 10px var(--lato) 8px; }
+  .onde { position: sticky; top: 61px; z-index: 4; height: 13px; margin-bottom: -13px; background: radial-gradient(circle at 12px 1px, var(--prugna) 11.5px, transparent 12px) repeat-x 0 0 / 24px 13px; pointer-events: none; }
+  .cerca { position: relative; flex: 1; max-width: 620px; display: flex; align-items: center; color: #fff; }
+  .lente { position: absolute; left: 14px; display: flex; color: #D9BFD0; pointer-events: none; }
+  .cerca input { width: 100%; height: 44px; border: 1px solid #8A5F7B; border-radius: 22px; padding: 0 48px 0 44px; background: var(--prugna2); color: #fff; }
+  .cerca input::placeholder { color: #E3CDDB; opacity: 1; }
+  .cerca .tondo { position: absolute; right: 0; }
+  .nuovo { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; border: 1px solid #8A5F7B; border-radius: 22px; padding: 0 18px 0 14px; color: #fff; font-weight: 600; }
+  .nuovo:hover { background: var(--prugna2); }
+  .aggiungi { background: var(--riquadro); padding: 28px var(--lato) 18px; }
+  .aggiungi .fila { flex-wrap: nowrap; max-width: 720px; }
+  .aggiungi .errore { margin-top: 10px; max-width: 720px; }
+  .home { padding: 24px var(--lato) 40px; }
+  .scelte { margin: 0 -3px 14px; }
+  .lavoro { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
+  .punto { width: 10px; height: 10px; border-radius: 5px; background: var(--arancio); animation: respira 1.4s ease-in-out infinite; }
+  .proposta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 20px; }
+  .alto { display: grid; gap: 8px 36px; }
+  .alto:not(.due) .grande { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; }
+  .alto:not(.due) .titolo { padding-top: 4px; font-size: 26px; }
+  .due { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .alto section { min-width: 0; padding-bottom: 24px; }
+  .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; min-height: 52px; padding-bottom: 8px; }
+  .freccia { background: var(--soffice); }
+  .freccia:hover { background: #E7D7E1; }
+  .quale { min-width: 48px; text-align: center; font-size: 15px; font-weight: 600; color: var(--tenue); }
+  .grande > a { display: block; }
+  .titolo { padding-top: 12px; font: 700 21px/1.22 var(--titoli); color: inherit; text-decoration: none; }
+  .chi { padding-top: 6px; font-size: 15px; color: var(--tenue); }
+  .canale { color: var(--testo); text-decoration: none; }
+  .canale:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .sotto { gap: 4px 16px; }
+  .sotto .link { font-size: 15px; }
+  .tema { border-radius: 6px; background: var(--soffice); padding: 3px 9px; font-size: 14px; font-weight: 600; }
+  .ripresi { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+  .ripreso { display: flex; gap: 12px; color: inherit; text-decoration: none; font-weight: 400; }
+  .mini { flex: none; width: 152px; }
+  .testo { min-width: 0; font-size: 15px; line-height: 1.3; }
+  .forte { font-weight: 600; }
+  .testo .nota, .da { display: block; padding-top: 3px; }
+  .da { font-size: 14px; font-weight: 700; }
+  .coda { margin-top: 32px; border-top: 1px solid var(--riga); padding-top: 18px; }
+  .invito { max-width: 520px; margin: 0 auto; padding: 56px 0; text-align: center; }
+  .invito h1 { font-size: 28px; }
+  .invito p { margin: 8px 0 22px; color: var(--tenue); }
+  @media (max-width: 1000px) { .due, .alto:not(.due) .grande { grid-template-columns: 1fr; } }
+</style>

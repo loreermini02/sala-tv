@@ -1,0 +1,13 @@
+<script module>
+  const FORME = {
+    home: 'M4 11L12 4L20 11V20H14V14H10V20H4Z', visti: 'M2.5 12.5L7 17L16 7.5M12 16.5L12.6 17L21.5 7.5', canali: 'M4 5H20V16H4ZM9 20H15', archivio: 'M3 5H21V9.5H3ZM5 9.5V19H19V9.5M10 13.5H14',
+    impostazioni: 'M4 7H13.5M18.5 7H20M4 17H5.5M10.5 17H20M16 4.5A2.5 2.5 0 1 0 16 9.5A2.5 2.5 0 1 0 16 4.5M8 14.5A2.5 2.5 0 1 0 8 19.5A2.5 2.5 0 1 0 8 14.5',
+    cerca: 'M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4M15.5 15.5L20 20', piu: 'M12 5V19M5 12H19', meno: 'M5 12H19', via: 'M6 6L18 18M18 6L6 18', sinistra: 'M14.5 5L7.5 12L14.5 19', destra: 'M9.5 5L16.5 12L9.5 19', giu: 'M5 9L12 16L19 9', su: 'M5 15L12 8L19 15',
+    fatto: 'M4 12.5L9.5 18L20 6.5', cerchio: 'M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4', parti: 'M7 4.5V19.5L19 12Z', tutti: 'M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z'
+  };
+</script>
+<script>
+  let { nome, lato = 22, spesso = 2, pieno = false } = $props();
+</script>
+<svg aria-hidden="true" width={lato} height={lato} viewBox="0 0 24 24" fill={pieno ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={spesso} stroke-linecap="round" stroke-linejoin="round"><path d={FORME[nome]} /></svg>
+<style>svg { flex: none; }</style>

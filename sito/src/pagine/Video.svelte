@@ -1,0 +1,191 @@
+<script>
+  import { sala } from '../lib/sala.svelte.js';
+  import { indietro, vai } from '../lib/rotta.svelte.js';
+  import { chiedi, fai, tab, tipoDi } from '../lib/rete.js';
+  import { dispositivo } from '../lib/memoria.js';
+  import { preparaPlayer } from '../lib/player.js';
+  import { durata, minuto, quando, LINGUE } from '../lib/testi.js';
+  import { apre } from '../lib/moto.js';
+  import Icona from '../pezzi/Icona.svelte';
+  import Logo from '../pezzi/Logo.svelte';
+  import Copertina from '../pezzi/Copertina.svelte';
+  import Stato from '../pezzi/Stato.svelte';
+  let { id } = $props();
+  const VELOCITA = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], OGNI = 15;
+  let trovato = $derived(sala.perId.get(id)), altro = $state.raw(null), cercato = $state(false);
+  let v = $derived(trovato || altro), pronta = $derived(!!v);
+  let dove = $state(), modo = $state('carica');   // carica, va, finito, fermo, altrove, rimosso, soloYoutube
+  let punto = $state(0), vel = $state(1), va = $state(false), appenaVisto = $state(false), dettagli = $state.raw(null), attesa = $state(false);
+  let consiglio = $derived(sala.consigli.find((c) => c.video === id && c.esito !== 'non_interessa'));
+  let capitoli = $derived(dettagli?.capitoli || []), parte = $derived(capitoli.findLastIndex((c) => c[0] <= punto + 0.5));
+  let manca = $derived(v?.durata ? Math.max(0, (v.durata - punto) / vel) : null);
+  let p, giro, secondi = 0, conta = 0, prima = 0, chiuso = false;
+
+  // Un video fuori dalla copia locale, per esempio aperto da un link: si chiede a Supabase.
+  $effect(() => { if (sala.fase === 'dentro' && !cercato) { cercato = true; carica(); } });
+  async function carica() {
+    try {
+      const [r] = await chiedi(tab('video').select('*,di:canali(nome,logo)').eq('id', id));
+      if (!r) { modo = 'manca'; return; }
+      dettagli = r; if (!trovato) altro = sala.scheda(r);
+    } catch (e) { sala.inciampa(e); }
+  }
+  // Tornata la rete, il video che non era partito ci riprova da solo.
+  $effect(() => { if (sala.internet && modo === 'fermo' && caduta) avvia(); caduta = !sala.internet; });
+  let partito = false, caduta = false;
+  $effect(() => { if (pronta && dove && !partito) { partito = true; avvia(); } });
+  $effect(() => { const f = () => { if (document.hidden) manda(); }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', manda); addEventListener('keydown', tasti);
+    return () => { chiuso = true; manda(); clearInterval(giro); p?.destroy?.(); document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
+
+  async function avvia(daCapo = false) {
+    if (v.guaio === 'rimosso') { modo = 'rimosso'; return; }
+    if (v.guaio === 'solo_youtube') { modo = 'soloYoutube'; return; }
+    const x = sala.visioni[id]; modo = 'carica';
+    punto = daCapo || !x || x.visto || (v.durata && x.punto > v.durata - 10) ? 0 : x.punto; prima = punto;
+    let YT;
+    try { YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
+    if (chiuso) return;
+    const qui = document.createElement('div'); dove.replaceChildren(qui);
+    const lento = setTimeout(() => { if (modo === 'carica') modo = 'fermo'; }, 15000);
+    p = new YT.Player(qui, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
+      playerVars: { autoplay: 1, start: Math.floor(punto), rel: 0, playsinline: 1, hl: 'it', origin: location.origin, cc_lang_pref: sala.imp.sottotitoli_lingua || 'it', ...(sala.imp.sottotitoli ? { cc_load_policy: 1 } : {}) },
+      events: { onReady: () => { clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onError: ({ data }) => rotto(data) } });
+    clearInterval(giro); giro = setInterval(batti, 1000);
+  }
+  function cambia(s) {
+    va = s === 1;
+    if (s === 2) manda();
+    if (s === 0) { punto = v.durata || p.getDuration(); manda(); modo = 'finito'; clearInterval(giro); p.destroy(); p = null; }
+  }
+  // Contano i secondi davvero in riproduzione, non quelli in pausa o in caricamento.
+  function batti() {
+    if (!p?.getCurrentTime) return;
+    punto = p.getCurrentTime() || punto;
+    if (va) { secondi++; if (++conta >= OGNI) manda(); }
+  }
+  async function manda() {
+    if (!secondi && Math.abs(punto - prima) < 1) return;
+    const dati = { p_video: id, p_regola: sala.regola, p_secondi: secondi, p_punto: Math.floor(punto), p_dispositivo: dispositivo() };
+    const x = { video: id, visto: null, ...sala.visioni[id] }, soglia = v.durata && punto * 100 >= v.durata * sala.imp.soglia_visto;
+    if (soglia && !x.visto) { appenaVisto = true; x.visto = new Date().toISOString(); }
+    sala.visioni = { ...sala.visioni, [id]: { ...x, punto: dati.p_punto, guardati: (x.guardati || 0) + secondi, ultima: new Date().toISOString() } };
+    if (!sala.video.some((y) => y.id === id)) { const c = consiglio?.dati || dettagli; if (c) sala.video = [c, ...sala.video]; }
+    secondi = 0; conta = 0; prima = punto; sala.ricorda();
+    try { if (await fai('segna', dati) === false && !chiuso) { p?.pauseVideo?.(); modo = 'altrove'; } }
+    catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: dati }); else sala.inciampa(e); }
+  }
+  function rotto(n) {
+    va = false;
+    if (n === 100) { modo = 'rimosso'; sala.modifica(id, { stato: 'rimosso' }); sala.salva({ t: 'video', a: 'update', v: { stato: 'rimosso' }, dove: { id } }); }
+    else if (n === 101 || n === 150) modo = 'soloYoutube';
+    else modo = 'fermo';
+  }
+  async function guardaQui() { try { await fai('guarda_qui', { p_dispositivo: dispositivo() }); modo = 'va'; p?.playVideo(); } catch (e) { sala.inciampa(e); } }
+  const salta = (s) => { punto = s; p?.seekTo(s, true); p?.playVideo(); };
+  const velocita = (d) => { const n = VELOCITA[Math.min(6, Math.max(0, VELOCITA.indexOf(vel) + d))] ?? 1; vel = d ? n : 1; p?.setPlaybackRate(vel); };
+  function tasti(e) {
+    if (e.target.closest?.('input,textarea,select,button,a') || e.metaKey || e.ctrlKey || e.altKey || !p) return;
+    if (e.key === ' ' || e.key === 'k') { e.preventDefault(); va ? p.pauseVideo() : p.playVideo(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); salta(Math.max(0, punto + (e.key === 'ArrowLeft' ? -10 : 10))); }
+  }
+  const togli = () => { sala.togli(v); indietro(); };
+  const nonMiPiace = () => { sala.esito(id, 'non_interessa'); indietro(); };
+  async function segui() { attesa = true; try { await sala.segui((await fai('trova_canale', { p_testo: v.canale })) || { id: v.canale, nome: v.nome, logo: v.logo }); sala.avverti('Ora segui ' + v.nome + '.'); } catch { sala.avverti('Non ci sono riuscita. Riprova tra poco.'); } attesa = false; }
+  const FERMI = { fermo: ['Il player di YouTube non parte', 'Può essere la rete, o qualcosa che blocca YouTube su questo computer.'], rimosso: ['Questo video non c’è più', 'Chi l’ha pubblicato l’ha rimosso o reso privato.'], soloYoutube: ['Si può vedere solo su YouTube', 'Chi l’ha pubblicato non permette di guardarlo fuori da YouTube.'], manca: ['Questo video non è nella Sala', 'Forse l’hai tolto, o il consiglio è scaduto.'], altrove: ['Stai guardando da un’altra parte', 'La Sala va in un posto solo per volta. Se continui qui, di là si ferma.'] };
+</script>
+<section aria-label="Video" class="entra">
+  <div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button></div>
+  <div class="palco">
+    <div class="player">
+      {#if v && modo === 'carica'}<div class="sotto"><Copertina {v} grande subito /></div>{/if}
+      <div class={['qui', { via: modo !== 'va' && modo !== 'carica' || (!sala.internet && !va) }]} bind:this={dove}></div>
+      {#if modo === 'finito'}
+        <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila"><button class="tasto forte" onclick={indietro}>Torna indietro</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
+      {:else if !sala.internet && !va}
+        <div class="fermo entra" role="status"><h2>Manca la connessione</h2><p>{punto > 20 ? 'Quando torna, riprendi da ' + minuto(punto) + '.' : 'Quando torna, puoi guardarlo.'}</p></div>
+      {:else if FERMI[modo]}
+        <div class="fermo entra" role="status"><h2>{FERMI[modo][0]}</h2><p>{FERMI[modo][1]}</p><div class="fila">
+          {#if modo === 'fermo'}<button class="tasto forte" onclick={() => avvia()}>Riprova</button>{:else if modo === 'altrove'}<button class="tasto forte" onclick={guardaQui}>Guarda qui</button>{:else if modo === 'manca'}<button class="tasto forte" onclick={() => vai('home')}>Vai alla Home</button>{:else}<button class="tasto forte" onclick={togli}>Togli dalla Sala</button>{/if}</div></div>
+      {/if}
+    </div>
+    {#if v}
+      <div class="comandi">
+        <div class="vel" role="group" aria-label="Velocità"><button aria-label="Rallenta" disabled={vel <= .5} onclick={() => velocita(-1)}>−</button><button class="ora" aria-label="Velocità {vel}, torna normale" onclick={() => velocita(0)}>{String(vel).replace('.', ',')}×</button><button aria-label="Accelera" disabled={vel >= 2} onclick={() => velocita(1)}>+</button></div>
+        <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') : ''}</span>
+      </div>
+      {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
+      <div class="info">
+        <div>
+          <h1>{v.titolo}</h1>
+          <div class="fila chi"><a href="#/canale/{v.canale}"><Logo c={{ nome: v.nome, logo: v.logo }} /><strong>{v.nome}</strong></a>{#if !v.seguito && sala.fase === 'dentro'}<button class="tasto scuro" disabled={attesa} onclick={segui}>{attesa ? 'Un momento…' : 'Segui il canale'}</button>{/if}</div>
+          {#if capitoli.length}<h2>Le parti del video</h2><div class="parti">{#each capitoli as [s, nome], i (i)}<button class={{ adesso: i === parte && punto > 0 }} onclick={() => salta(s)}><span>{minuto(s)}</span>{nome}</button>{/each}</div>{/if}
+          {#if dettagli?.descrizione}<details><summary>Descrizione</summary><div class="descr">{dettagli.descrizione}</div></details>{/if}
+        </div>
+        <aside>
+          {#if consiglio}<div class="fatto"><span>Perché qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}</strong></div>{/if}
+          <div class="fatto"><span>Dura</span><strong>{durata(v.durata)}</strong></div>
+          <div class="fatto"><span>Uscito</span><strong>{quando(v.pubblicato)}</strong></div>
+          {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{LINGUE[v.lingua] || v.lingua}</strong></div>{/if}
+          <div class="fatto"><span>Stato</span><Stato {v} lungo /></div>
+          <div class="fatto temi"><span>Di cosa parla</span><div>{#each v.top.slice(0, 4).filter((t) => t[1] >= 3) as [t, q] (t)}<div class="tema"><span>{sala.temaDi.get(t)?.nome}</span><b>{q}%</b><i><i style:width="{q}%"></i></i></div>{:else}<strong>Lo sto ancora capendo</strong>{/each}{#if v.top.length}<small>{v.top[0][1] < 30 ? 'Nessun tema spicca. ' : ''}Calcolato dalla Sala, non da YouTube.</small>{/if}</div></div>
+          <div class="fila azioni">
+            <button class="link" onclick={() => { appenaVisto = false; sala.segnaVisto(v, v.stato !== 'visto'); }}>{v.stato === 'visto' ? 'Rimetti tra i da vedere' : 'Segna come visto'}</button>
+            {#if consiglio}<button class="link" onclick={nonMiPiace}>Non mi interessa</button>
+            {:else}{#if v.stato === 'nuovo' || v.stato === 'archivio'}<button class="link" onclick={() => sala.archivia(v, v.stato !== 'archivio')}>{v.stato === 'archivio' ? 'Rimetti in Home' : 'Archivia'}</button>{/if}<button class="link" onclick={togli}>Togli dalla Sala</button>{/if}
+          </div>
+        </aside>
+      </div>
+    {/if}
+  </div>
+</section>
+<style>
+  section { min-height: 100%; background: #160811; color: #F7EAF3; padding-bottom: 56px; }
+  .barra { display: flex; align-items: center; min-height: 52px; padding: 0 var(--lato); }
+  .torna { display: flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 600; }
+  .palco { width: min(100% - 2 * var(--lato), (100vh - 190px) * 16 / 9, 1280px); min-width: min(100% - 2 * var(--lato), 640px); margin: 0 auto; }
+  .player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #000; }
+  .sotto { position: absolute; inset: 0; opacity: .5; }
+  .qui { position: absolute; inset: 0; }
+  .qui :global(iframe) { display: block; width: 100%; height: 100%; border: 0; }
+  .via { visibility: hidden; }
+  .fermo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; background: var(--testo); padding: 16px 24px; color: #fff; }
+  .fermo h2 { font-size: 28px; }
+  .fermo p { max-width: 46ch; color: #E3CDDB; }
+  .fermo .fila { justify-content: center; padding-top: 12px; }
+  .tasto { color: var(--testo); }
+  .scuro { background: #3A1A2E; color: #fff; }
+  .scuro:hover:not(:disabled) { background: #4E2740; }
+  .comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 12px; }
+  .vel { display: flex; align-items: center; border-radius: 12px; background: #3A1A2E; }
+  .vel button { width: 48px; height: 48px; text-align: center; font-size: 24px; }
+  .vel .ora { width: 68px; font-size: 18px; font-weight: 700; }
+  .manca { font-size: 15px; color: #E3CDDB; }
+  .appena { margin-top: 12px; border-radius: 10px; background: var(--avviso); color: var(--testo); padding: 10px 14px; font-weight: 600; }
+  .info { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px 56px; padding-top: 24px; }
+  h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  h2 { padding: 28px 0 10px; }
+  .fermo h2 { padding: 0; }
+  .chi { gap: 8px 20px; padding-top: 14px; }
+  .chi a { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-size: 17px; }
+  .chi a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+  .parti button { display: flex; gap: 14px; width: 100%; border-top: 1px solid #44202F; padding: 13px 10px; font: 700 18px/1.25 var(--titoli); overflow-wrap: anywhere; }
+  .parti button:hover { background: #26101D; }
+  .parti span { flex: none; width: 62px; color: #FFB08A; font: 700 16px/1.4 var(--testi); }
+  .parti .adesso { background: #3A1A2E; }
+  details { margin-top: 28px; border-top: 1px solid #44202F; }
+  summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer; color: #FFB08A; }
+  .descr { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; color: #E3CDDB; }
+  .fatto { display: flex; gap: 14px; border-top: 1px solid #44202F; padding: 9px 0; font-size: 15px; }
+  .fatto > span:first-child { flex: none; width: 104px; color: #CDB2C4; }
+  .fatto strong { font-weight: 600; }
+  .fatto :global(.nuovo), .fatto :global(.visto), .fatto :global(.archivio), .fatto :global(.iniziato) { color: #F7EAF3; font-size: 15px; }
+  .fatto :global(svg) { color: #FFB08A; }
+  .temi > div { flex: 1; min-width: 0; }
+  .tema { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding-bottom: 9px; font-weight: 600; }
+  .tema > i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: #3A1A2E; overflow: hidden; }
+  .tema > i > i { display: block; height: 100%; background: var(--arancio); }
+  small { font-size: 13px; color: #CDB2C4; }
+  .azioni { gap: 0 20px; border-top: 1px solid #44202F; padding-top: 4px; }
+  .azioni .link { color: #FFB08A; font-size: 15px; }
+  @media (max-width: 1100px) { .info { grid-template-columns: 1fr; } }
+</style>
