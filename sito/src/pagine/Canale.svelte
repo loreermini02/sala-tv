@@ -3,6 +3,8 @@
   import { indietro, vai } from '../lib/rotta.svelte.js';
   import { iscritti, conta } from '../lib/testi.js';
   import { fai } from '../lib/rete.js';
+  import { tempo } from '../lib/tempo.svelte.js';
+  import { elenco } from '../lib/testi.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Griglia from '../pezzi/Griglia.svelte';
@@ -13,6 +15,7 @@
   let c = $derived(sala.canaleDi.get(id) || { id, nome: suoi[0]?.nome || 'Canale', logo: suoi[0]?.logo });
   let filtri = $derived(STATI.map(([k, nome]) => ({ k, nome, n: k === 'tutti' ? suoi.length : suoi.filter((v) => v.stato === k).length })).filter((f) => f.n));
   let video = $derived(filtro === 'tutti' ? suoi : suoi.filter((v) => v.stato === filtro));
+  let sue = $derived(tempo.scelte.ora.filter((r) => !r.generale && r.attiva && r.canali.includes(id)).map((r) => '«' + r.nome + '»'));
   async function segui() {
     attesa = true; errore = '';
     try { await sala.segui((await fai('trova_canale', { p_testo: id })) || c); } catch { errore = 'Non ci sono riuscita. Riprova tra poco.'; }
@@ -26,6 +29,7 @@
     {#if c.seguito}<button class="tasto" onclick={() => vai('canali/' + id)}>Regole del canale</button><button class="link" onclick={() => sala.nonSeguire(c)}>Non seguire più</button>
     {:else}<button class="tasto forte" disabled={attesa} onclick={segui}>{attesa ? 'Un momento…' : 'Segui il canale'}</button>{/if}
   </div>
+  {#if sue.length}<p class="nota">Per gli orari {sue.length > 1 ? 'valgono le regole' : 'vale la regola'} <a href="#/regole">{elenco(sue)}</a>.</p>{/if}
   {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
   {#if filtri.length > 1}<div class="scelte" role="group" aria-label="Stato dei video">{#each filtri as f (f.k)}<button class="scelta" aria-pressed={filtro === f.k} onclick={() => { filtro = f.k; }}>{f.nome} {f.n}</button>{/each}</div>{/if}
   <div class="video"><Griglia {video} chiave={filtro} primi={6} conCanale={false} lungo /></div>

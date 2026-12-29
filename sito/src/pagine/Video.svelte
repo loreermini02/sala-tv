@@ -1,11 +1,16 @@
 <script>
   import { sala } from '../lib/sala.svelte.js';
   import { indietro, vai } from '../lib/rotta.svelte.js';
-  import { chiedi, fai, tab, tipoDi } from '../lib/rete.js';
+  import { chiedi, collegata, fai, tab, tipoDi } from '../lib/rete.js';
   import { dispositivo } from '../lib/memoria.js';
   import { preparaPlayer } from '../lib/player.js';
   import { durata, minuto, quando, lingua } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
+  import { tempo } from '../lib/tempo.svelte.js';
+  import { motivo, tempo as tempoDi } from '../lib/conti.js';
+  import { colore, eccezioneIl } from '../lib/orari.js';
+  import { nomeE } from '../lib/compatibili.js';
+  import Extra from '../pezzi/Extra.svelte';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
@@ -19,12 +24,24 @@
   let consiglio = $derived(sala.consigli.find((c) => c.video === id && c.esito !== 'non_interessa'));
   let capitoli = $derived(dettagli?.capitoli || []), parte = $derived(capitoli.findLastIndex((c) => c[0] <= punto + 0.5));
   let manca = $derived(v?.durata ? Math.max(0, (v.durata - punto) / vel) : null);
-  let p, giro, secondi = 0, conta = 0, prima = 0, chiuso = false;
+  // La regola che conta per questo video. A tempo scaduto si può finire solo quello che stava già andando.
+  let c = $derived(v && tempo.k.diVideo(v.canale, id)), scaduto = $derived(!!c && !c.vede(id)), corre = $state(false), finendo = $state(false);
+  let nonPuo = $derived(scaduto && !(sala.imp.finisci_video !== false && modo !== 'finito' && (corre || finendo)));
+  let regola = $derived(c && (tempo.scelte.ora.find((r) => r.id === c.id) || tempo.scelte.prima.find((r) => r.id === c.id))), ecc = $derived(regola && eccezioneIl(regola, tempo.k.oggi));
+  let poi = $derived(c?.fuori ? tempo.k.aperture(c).find((f) => f[0] > tempo.k.adesso) : null), quadro = $derived(c && tempoDi(c, tempo.k.adesso, poi ? poi[0] : null));
+  let minuti = $derived(manca == null ? null : Math.ceil(manca / 60)), guasto = $derived(!!FERMI[modo]);
+  $effect(() => { tempo.video = v ? { id, canale: v.canale, libero: !nonPuo, guasto, minuti, finito: modo === 'finito' } : null; });
+  $effect(() => { tempo.suona = va && v ? { video: id, canale: v.canale } : null; });
+  tempo.player = { ferma: () => p?.pauseVideo?.(), riparti: () => p?.playVideo?.() };
+  // Finito il tempo il player si chiude; quando riapre, o con un Time Extra, riprende da dov'era.
+  $effect(() => { if (nonPuo && (p || modo === 'carica')) { manda(); chiudiPlayer(); partito = false; } });
+  let paga = null, p, giro, secondi = 0, conta = 0, prima = 0, chiuso = false;
 
   // Un video fuori dalla copia locale, per esempio aperto da un link: si chiede a Supabase.
   $effect(() => { if (sala.fase === 'dentro' && !cercato) { cercato = true; carica(); } });
   async function carica() {
     try {
+      await collegata;
       const [r] = await chiedi(tab('video').select('*,di:canali(nome,logo)').eq('id', id));
       if (!r) { modo = 'manca'; return; }
       dettagli = r; if (!trovato) altro = sala.scheda(r);
@@ -32,11 +49,13 @@
   }
   // Tornata la rete, il video che non era partito ci riprova da solo.
   $effect(() => { if (sala.internet && modo === 'fermo' && caduta) avvia(); caduta = !sala.internet; });
-  let partito = false, caduta = false;
-  $effect(() => { if (pronta && dove && !partito) { partito = true; avvia(); } });
+  let partito = $state(false), caduta = false;
+  $effect(() => { if (pronta && dove && !partito && !nonPuo && tempo.giorno && modo !== 'finito') { partito = true; avvia(); } });
   $effect(() => { const f = () => { if (document.hidden) manda(); }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', manda); addEventListener('keydown', tasti);
-    return () => { chiuso = true; manda(); clearInterval(giro); p?.destroy?.(); document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
+    return () => { chiuso = true; manda(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
 
+  function chiudiPlayer() { clearInterval(giro); clearTimeout(lento); p?.destroy?.(); p = null; va = corre = false; if (modo === 'va' || modo === 'carica') modo = 'chiuso'; }
+  let lento;
   async function avvia(daCapo = false) {
     if (v.guaio === 'rimosso') { modo = 'rimosso'; return; }
     if (v.guaio === 'solo_youtube') { modo = 'soloYoutube'; return; }
@@ -44,38 +63,42 @@
     punto = daCapo || !x || x.visto || (v.durata && x.punto > v.durata - 10) ? 0 : x.punto; prima = punto;
     let YT;
     try { YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
-    if (chiuso) return;
+    if (chiuso || nonPuo) return;
     const qui = document.createElement('div'); dove.replaceChildren(qui);
-    const lento = setTimeout(() => { if (modo === 'carica') modo = 'fermo'; }, 15000);
+    clearTimeout(lento); lento = setTimeout(() => { if (modo === 'carica') modo = 'fermo'; }, 15000);
     p = new YT.Player(qui, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
       playerVars: { autoplay: 1, start: Math.floor(punto), rel: 0, playsinline: 1, hl: 'it', origin: location.origin, cc_lang_pref: sala.imp.sottotitoli_lingua || 'it', ...(sala.imp.sottotitoli ? { cc_load_policy: 1 } : {}) },
       events: { onReady: () => { clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onError: ({ data }) => rotto(data) } });
     clearInterval(giro); giro = setInterval(batti, 1000);
   }
   function cambia(s) {
-    va = s === 1;
+    va = s === 1; corre = s === 1 || s === 3;
     if (s === 2) manda();
-    if (s === 0) { punto = v.durata || p.getDuration(); manda(); modo = 'finito'; clearInterval(giro); p.destroy(); p = null; }
+    if (s === 0) { punto = v.durata || p.getDuration(); manda(); modo = 'finito'; finendo = false; clearInterval(giro); p.destroy(); p = null; }
   }
   // Contano i secondi davvero in riproduzione, non quelli in pausa o in caricamento.
   function batti() {
     if (!p?.getCurrentTime) return;
     punto = p.getCurrentTime() || punto;
-    if (va) { secondi++; if (++conta >= OGNI) manda(); }
+    if (!va) return;
+    if (scaduto) finendo = true;
+    // Se cambia chi paga, per esempio finito il limite comincia un Time Extra, i secondi di prima si mandano a parte.
+    const chi = tempo.guarda(v.canale, id); if (paga && secondi && JSON.stringify(chi) !== JSON.stringify(paga)) manda();
+    paga = chi; secondi++; if (++conta >= OGNI || tempo.parte) manda();
   }
   async function manda() {
     if (!secondi && Math.abs(punto - prima) < 1) return;
-    const dati = { p_video: id, p_regola: sala.regola, p_secondi: secondi, p_punto: Math.floor(punto), p_dispositivo: dispositivo() };
-    const x = { video: id, visto: null, ...sala.visioni[id] }, soglia = v.durata && punto * 100 >= v.durata * sala.imp.soglia_visto;
+    const dati = { p_video: id, p_regole: paga?.regole || [], p_extra: paga?.extra || [], p_secondi: secondi, p_punto: Math.floor(punto), p_dispositivo: dispositivo() };
+    const giorno = tempo.giorno, x = { video: id, visto: null, ...sala.visioni[id] }, soglia = v.durata && punto * 100 >= v.durata * sala.imp.soglia_visto;
     if (soglia && !x.visto) { appenaVisto = true; x.visto = new Date().toISOString(); }
     sala.visioni = { ...sala.visioni, [id]: { ...x, punto: dati.p_punto, guardati: (x.guardati || 0) + secondi, ultima: new Date().toISOString() } };
     if (!sala.video.some((y) => y.id === id)) { const c = consiglio?.dati || dettagli; if (c) sala.video = [c, ...sala.video]; }
     secondi = 0; conta = 0; prima = punto; sala.ricorda();
     try { if (await fai('segna', dati) === false && !chiuso) { p?.pauseVideo?.(); modo = 'altrove'; } }
-    catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: dati }); else sala.inciampa(e); }
+    catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); else sala.inciampa(e); }
   }
   function rotto(n) {
-    va = false;
+    va = corre = false;
     if (n === 100) { modo = 'rimosso'; sala.modifica(id, { stato: 'rimosso' }); sala.salva({ t: 'video', a: 'update', v: { stato: 'rimosso' }, dove: { id } }); }
     else if (n === 101 || n === 150) modo = 'soloYoutube';
     else modo = 'fermo';
@@ -94,12 +117,15 @@
   const FERMI = { fermo: ['Il player di YouTube non parte', 'Può essere la rete, o qualcosa che blocca YouTube su questo computer.'], rimosso: ['Questo video non c’è più', 'Chi l’ha pubblicato l’ha rimosso o reso privato.'], soloYoutube: ['Si può vedere solo su YouTube', 'Chi l’ha pubblicato non permette di guardarlo fuori da YouTube.'], manca: ['Questo video non è nella Sala', 'Forse l’hai tolto, o il consiglio è scaduto.'], altrove: ['Stai guardando da un’altra parte', 'La Sala va in un posto solo per volta. Se continui qui, di là si ferma.'] };
 </script>
 <section aria-label="Video" class="entra">
-  <div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button></div>
+  <div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button>
+    {#if c && regola}<div class="quanto"><span>{#each quadro.pezzi as x (x.sotto)}<b class={{ poco: x.poco }}>{x.riga}</b>{:else}{#if !nonPuo}<b>Senza limiti</b>{/if}{/each}</span>{#if tempo.k.piu || ecc}<span class="vale"><i style:background={colore(regola)}></i>Regola: {tempo.k.nome(regola)}{ecc ? ', ' + nomeE(ecc) : ''}</span>{/if}</div>{/if}</div>
   <div class="palco">
     <div class="player">
       {#if v && modo === 'carica'}<div class="sotto"><Copertina {v} grande subito /></div>{/if}
-      <div class={['qui', { via: modo !== 'va' && modo !== 'carica' || (!sala.internet && !va) }]} bind:this={dove}></div>
-      {#if modo === 'finito'}
+      <div class={['qui', { via: nonPuo || modo !== 'va' && modo !== 'carica' || (!sala.internet && !va) }]} bind:this={dove}></div>
+      {#if nonPuo && !guasto}
+        <div class="chiuso entra" role="status"><div class="velo"><div><strong>{motivo(c)}</strong><h2>{tempo.k.riapre(c).riapre}</h2></div><Extra {c} /></div></div>
+      {:else if modo === 'finito'}
         <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila"><button class="tasto forte" onclick={indietro}>Torna indietro</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
       {:else if !sala.internet && !va}
         <div class="fermo entra" role="status"><h2>Manca la connessione</h2><p>{punto > 20 ? 'Quando torna, riprendi da ' + minuto(punto) + '.' : 'Quando torna, puoi guardarlo.'}</p></div>
@@ -111,7 +137,7 @@
     {#if v}
       <div class="comandi">
         <div class="vel" role="group" aria-label="Velocità"><button aria-label="Rallenta" disabled={vel <= .5} onclick={() => velocita(-1)}>−</button><button class="ora" aria-label="Velocità {vel}, torna normale" onclick={() => velocita(0)}>{String(vel).replace('.', ',')}×</button><button aria-label="Accelera" disabled={vel >= 2} onclick={() => velocita(1)}>+</button></div>
-        <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') : ''}</span>
+        <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
       </div>
       {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
       <div class="info">
@@ -140,8 +166,18 @@
 </section>
 <style>
   section { min-height: 100%; background: #160811; color: #F7EAF3; padding-bottom: 56px; }
-  .barra { display: flex; align-items: center; min-height: 52px; padding: 0 var(--lato); }
+  .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 var(--lato); }
   .torna { display: flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 600; }
+  .quanto { font-size: 14px; line-height: 1.3; text-align: right; }
+  .quanto > span { display: block; }
+  .quanto b { margin-left: 14px; font-weight: 600; white-space: nowrap; }
+  .quanto .poco { color: var(--arancio); }
+  .quanto .vale { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: #D9C2D0; }
+  .vale i { flex: none; width: 10px; height: 10px; border: 1.5px solid #F7EAF3; border-radius: 3px; }
+  .chiuso { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #4A1439 0, #7E2C66 16px, #5C1A49 30px, #4A1439 40px); color: #fff; }
+  .velo { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; border-bottom: 8px solid var(--arancio); background: rgba(42, 10, 33, .72); padding: 0 24px; text-align: center; }
+  .chiuso strong { font-weight: 600; }
+  .chiuso h2 { padding: 4px 0 0; font-size: 34px; line-height: 1.15; }
   .palco { width: min(100% - 2 * var(--lato), (100vh - 190px) * 16 / 9, 1280px); min-width: min(100% - 2 * var(--lato), 640px); margin: 0 auto; }
   .player { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #000; }
   .sotto { position: absolute; inset: 0; opacity: .5; }

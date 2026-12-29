@@ -26,7 +26,7 @@
     provo = true;
     try {
       const v = await prova({ url: u, chiave: k });
-      if (v < 3) errore = gia ? 'Il progetto risponde, ma dentro non c’è una Sala aggiornata. Torna indietro e tocca Comincia.' : 'Il progetto risponde, ma le tabelle non ci sono o sono vecchie. Copia lo schema del punto 2 e avvialo nell’SQL Editor.';
+      if (v < 4) errore = gia ? 'Il progetto risponde, ma dentro non c’è una Sala aggiornata. Torna indietro e tocca Comincia.' : 'Il progetto risponde, ma le tabelle non ci sono o sono vecchie. Copia lo schema del punto 2 e avvialo nell’SQL Editor.';
       else { await sala.cambia({ url: u, chiave: k }); gia = false; vai(3); }
     } catch (x) { errore = x.message === 'chiave' ? 'Supabase non accetta questa chiave. Copiala di nuovo dal pulsante Connect.' : 'Il progetto non risponde. Controlla l’indirizzo e, se è in pausa, riattivalo su supabase.com.'; }
     provo = false;

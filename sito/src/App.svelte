@@ -10,6 +10,10 @@
   import Canale from './pagine/Canale.svelte';
   import Elenco from './pagine/Elenco.svelte';
   import Impostazioni from './pagine/Impostazioni.svelte';
+  import Regole from './pagine/Regole.svelte';
+  import TempoMenu from './pezzi/TempoMenu.svelte';
+  import FineTempo from './pezzi/FineTempo.svelte';
+  import Avviso from './pezzi/Avviso.svelte';
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
@@ -36,7 +40,9 @@
     <nav aria-label="Sezioni">
       <div class="marchio">Sala</div>
       {#each VOCI as [k, nome] (k)}<a href="#/{k}" aria-current={rotta.pagina === k ? 'page' : undefined}><Icona nome={k} />{nome}</a>{/each}
-      <a class="fondo" href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>
+      <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
+      <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>
+      {#if sala.fase === 'dentro'}<TempoMenu />{/if}
     </nav>
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
@@ -46,11 +52,14 @@
         {:else if rotta.pagina === 'canali'}<Canali />
         {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}
         {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
+        {:else if rotta.pagina === 'regole'}<Regole />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
       </main>
+      {#if sala.fase === 'dentro'}<FineTempo />{/if}
     </div>
   </div>
+  {#if sala.fase === 'dentro'}<Avviso />{/if}
 {/if}
 {#if sala.nota}
   <div class="nota-giu" role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { sala.nota.annulla(); sala.nota = null; }}>Annulla</button>{/if}</div>
@@ -64,7 +73,7 @@
   nav a:hover { background: #4E1A3F; }
   nav a[aria-current] { background: #6B2456; }
   .fondo { margin-top: auto; }
-  .resto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .resto { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #CDB2C4 transparent; }
   .scuro { background: #160811; scrollbar-color: #5C3A4D transparent; }
   .riga { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; min-height: 48px; background: var(--avviso); padding: 4px 16px; }

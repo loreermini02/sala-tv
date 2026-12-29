@@ -1,6 +1,6 @@
 <script module>
   // Fuori dalla pagina, così tornando da un video si ritrova tutto com'era.
-  let stato = $state({ q: '', filtro: 'tutti', ora: 0, riprendi: 3 });
+  export const stato = $state({ q: '', filtro: 'tutti', ora: 0, riprendi: 3 });
   let accanto = $derived(sala.riprendi.length > 0 || !!sala.domanda);   // la colonna di destra
 </script>
 <script>
@@ -9,6 +9,10 @@
   import { piano, quando, ora, conta, minuto, videoDa } from '../lib/testi.js';
   import { tipoDi } from '../lib/rete.js';
   import { apre } from '../lib/moto.js';
+  import { tempo } from '../lib/tempo.svelte.js';
+  import { motivo } from '../lib/conti.js';
+  import { ore } from '../lib/orari.js';
+  import Extra from '../pezzi/Extra.svelte';
   import Icona from '../pezzi/Icona.svelte';
   import Domanda from '../pezzi/Domanda.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
@@ -17,9 +21,14 @@
   let parole = $derived(piano(stato.q).split(/\s+/).filter(Boolean)), cercando = $derived(parole.length > 0);
   // Un filtro per ogni interesse acceso che ha davvero dei video: la Sala lo ritiene presente se vale almeno 30%.
   let filtri = $derived(sala.accesi.map((i) => ({ id: i.tema, nome: sala.temaDi.get(i.tema)?.nome, n: sala.home.filter((v) => v.temi?.[i.tema] >= 30).length })).filter((f) => f.n).sort((a, b) => b.n - a.n));
-  let filtro = $derived(filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');
-  let lista = $derived(cercando ? sala.schede.filter((v) => parole.every((p) => v.cerca.includes(p))) : filtro === 'tutti' ? sala.home : sala.home.filter((v) => v.temi?.[filtro] >= 30));
-  let titolo = $derived(cercando ? (lista.length ? conta(lista.length) + ' per «' + stato.q.trim() + '»' : 'Niente per «' + stato.q.trim() + '»') : filtro === 'tutti' ? 'Ultimi video' : filtri.find((f) => f.id === filtro).nome);
+  // Quando una regola è fuori tempo, i canali delle altre possono essere ancora aperti. E con il tempo contato, cosa si riesce a finire.
+  let k = $derived(tempo.k), aperti = $derived(k.piu || k.generale.chiusa ? sala.home.filter((v) => tempo.aperto(v)) : sala.home);
+  let contato = $derived(k.righe.some(({ c }) => c && !c.chiusa && c.puoi > 0 && c.puoi < Infinity)), inTempo = $derived(contato ? aperti.filter((v) => v.durata && Math.ceil((v.durata - (v.vista?.punto || 0)) / 60) <= k.diVideo(v.canale, v.id).puoi) : []);
+  let tempi = $derived([...(aperti.length && aperti.length < sala.home.length ? [{ id: 'aperti', nome: 'Aperti ora', lista: aperti }] : []), ...(contato ? [{ id: 'tempo', nome: k.piu ? 'Finisci in tempo' : 'Entro ' + ore(k.generale.puoi), lista: inTempo }] : [])]);
+  let sipario = $derived(k.generale.chiusa && !k.altreAperte);
+  let filtro = $derived(tempi.some((f) => f.id === stato.filtro) || filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');
+  let lista = $derived(cercando ? sala.schede.filter((v) => parole.every((p) => v.cerca.includes(p))) : filtro === 'tutti' ? sala.home : tempi.find((f) => f.id === filtro)?.lista || sala.home.filter((v) => v.temi?.[filtro] >= 30));
+  let titolo = $derived(cercando ? (lista.length ? conta(lista.length) + ' per «' + stato.q.trim() + '»' : 'Niente per «' + stato.q.trim() + '»') : filtro === 'tutti' ? 'Ultimi video' : [...tempi, ...filtri].find((f) => f.id === filtro).nome);
   let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
   let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
   let lavoro = $derived(sala.cerca ? 'Cerco video nuovi per i tuoi interessi…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
@@ -54,11 +63,13 @@
   </form>
 {/if}
 
+{#if sipario}<div class="sipario entra"><div><strong>{motivo(k.generale)}</strong><h1>{k.riapre(k.generale).riapre}</h1><span>Intanto puoi sfogliare i video</span><Extra c={k.generale} breve /></div></div>{/if}
+
 <div class="home entra">
-  {#if !cercando && filtri.length}
+  {#if !cercando && (filtri.length || tempi.length)}
     <div class="scelte" role="group" aria-label="Filtri">
       <button class="scelta" aria-pressed={filtro === 'tutti'} onclick={() => { stato.filtro = 'tutti'; }}>Tutti</button>
-      {#each filtri as f (f.id)}<button class="scelta" aria-pressed={filtro === f.id} onclick={() => { stato.filtro = f.id; }}>{f.nome}</button>{/each}
+      {#each [...tempi, ...filtri] as f (f.id)}<button class="scelta" aria-pressed={filtro === f.id} onclick={() => { stato.filtro = f.id; }}>{f.nome}</button>{/each}
     </div>
   {/if}
   {#if lavoro}<div class="lavoro nota" role="status"><span class="punto"></span>{lavoro}</div>{/if}
@@ -100,7 +111,7 @@
   {:else}
     <div class="capo"><h2>{titolo}</h2>{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
     {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} />
-    {:else}<p class="nota">{cercando ? 'Ho cercato in tutti i video della Sala, visti e archivio compresi.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
+    {:else}<p class="nota">{cercando ? 'Ho cercato in tutti i video della Sala, visti e archivio compresi.' : filtro === 'tempo' ? 'Nessun video è così breve.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
     <div class="coda nota">{cercando ? 'Cercato in tutta la Sala, visti e archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>
   {/if}
 </div>
@@ -118,6 +129,10 @@
   .aggiungi { background: var(--riquadro); padding: 28px var(--lato) 18px; }
   .aggiungi .fila { flex-wrap: nowrap; max-width: 720px; }
   .aggiungi .errore { margin-top: 10px; max-width: 720px; }
+  .sipario { min-height: 230px; display: flex; background: repeating-linear-gradient(90deg, #4A1439 0, #7E2C66 16px, #5C1A49 30px, #4A1439 40px); color: #fff; }
+  .sipario > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-bottom: 8px solid var(--arancio); background: rgba(42, 10, 33, .45); padding: 24px 24px 12px; text-align: center; font-size: 15px; }
+  .sipario strong { font-weight: 600; }
+  .sipario :global(.extra) { padding-top: 8px; }
   .home { padding: 24px var(--lato) 40px; }
   .scelte { margin: 0 -3px 14px; }
   .lavoro { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
