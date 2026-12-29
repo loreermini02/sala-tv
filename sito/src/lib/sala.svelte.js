@@ -1,12 +1,13 @@
 // Lo stato di tutta la Sala. Regola: prima si cambia ciò che si vede, poi si salva.
 import { leggi, scrivi, svuota, progetto } from './memoria.js';
-import { collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
+import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
 import { impara, scegli, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { tempo } from './tempo.svelte.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
-const VERSIONE = 3;   // le tabelle che questa pagina si aspetta
+const VERSIONE = 4;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
-const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'regola', 'video', 'visioni', 'consigli', 'storico', 'rifiuti', 'oggi'];
+const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
 const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E' };
 
@@ -20,7 +21,7 @@ class Sala {
   conf = $state.raw(progetto.leggi());
   email = $state('');
 
-  imp = $state.raw({}); temi = $state.raw([]); interessi = $state.raw([]); canali = $state.raw([]); filtri = $state.raw([]); regola = $state.raw(null);
+  imp = $state.raw({}); temi = $state.raw([]); interessi = $state.raw([]); canali = $state.raw([]); filtri = $state.raw([]);
   video = $state.raw([]); visioni = $state.raw({}); consigli = $state.raw([]); storico = $state.raw([]); rifiuti = $state.raw([]); oggi = $state.raw('');
   cerca = $state(0);                // ricerche di video nuovi in corso
   conti = $state({ fase: '', fatti: 0, tot: 0, scarico: 0 });   // il calcolo delle percentuali
@@ -40,6 +41,11 @@ class Sala {
   archivio = $derived(this.schede.filter((v) => v.stato === 'archivio'));
   perTe = $derived(this.imp.consigli_accesi === false ? [] : this.consigli.filter((c) => c.giorno === this.oggi && c.esito !== 'non_interessa' && c.dati && !this.visioni[c.video]?.visto && this.vale(c))
     .map((c) => ({ ...this.scheda(c.dati), perTema: c.tema, perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%' })));
+
+  // Regole, minuti di oggi e ora della Sala stanno in tempo.svelte.js.
+  get orario() { return tempo.foto(); }
+  set orario(d) { tempo.ricevi(d, false); }
+  nomeCanale(id) { return this.canaleDi.get(id)?.nome || this.video.find((v) => v.canale === id)?.di?.nome || 'Un canale tolto'; }
 
   // Un consiglio resta buono finché il suo tema è acceso e la sua lingua è tra quelle scelte.
   vale(c) { return this.accesi.some((i) => i.tema === c.tema) && (!c.dati?.lingua || this.lingue.includes(c.dati.lingua)); }
@@ -140,14 +146,18 @@ class Sala {
       return v;
     };
     const da = new Date(Date.now() - 60 * 864e5).toISOString();
-    const [ver, imp, temi, interessi, canali, filtri, regole, video, visioni, consigli, rifiuti, oggi, storico] = await Promise.all([
+    const [ver, imp, temi, interessi, canali, filtri, orario, video, visioni, consigli, rifiuti, storico] = await Promise.all([
       fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo,descrizione').order('ordine')), chiedi(tab('interessi').select('*')),
-      chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), chiedi(tab('regole').select('id').eq('generale', true)), tutti(), chiedi(tab('visioni').select('*').limit(5000)),
-      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)), fai('oggi_sala'),
+      chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)),
+      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)),
       chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
     if (ver < VERSIONE) throw Object.assign(new Error('tabelle'), { codice: 'PGRST202', stato: 404 });
     if (!imp.length) return false;
-    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, regola: regole[0]?.id, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), consigli: consigli.reverse(), rifiuti, oggi, storico });
+    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), consigli: consigli.reverse(), rifiuti, oggi: orario.giorno, storico });
+    tempo.ricevi(orario);
+    // Un canale può stare in una regola anche se non lo si segue più.
+    const altri = [...new Set(tempo.scelte.ora.flatMap((r) => r.canali))].filter((id) => !this.canaleDi.has(id));
+    if (altri.length) this.canali = [...canali, ...await chiedi(tab('canali').select('*').in('id', altri))];
     this.riga = imp[0].errore_youtube ? 'yt' + { chiave: 'Chiave', finite: 'Finite', rete: 'Rete' }[imp[0].errore_youtube] : null;
     this.ultima = Date.now();
     this.ricorda();
@@ -168,6 +178,7 @@ class Sala {
   async salva(op) { this.coda ??= await leggi('coda') || []; this.coda.push(op); this.ricorda(); return this.svuotaCoda(); }
   svuotaCoda() {
     return this.inFila ??= (async () => {
+      await collegata;
       this.coda ??= await leggi('coda') || [];
       while (this.coda.length) {
         const { t, a, v, su, dove, f } = this.coda[0];
@@ -297,3 +308,4 @@ addEventListener('offline', () => { sala.internet = false; });
 addEventListener('online', () => { sala.internet = true; if (sala.fase === 'apre' || sala.fase === 'guasto' || !sala.ultima) sala.fase !== 'avvio' && sala.ricomincia(); else sala.rinfresca(true); });
 document.addEventListener('visibilitychange', () => sala.rinfresca());
 setInterval(() => sala.rinfresca(), 6e4);
+tempo.nuovoGiorno = () => sala.rinfresca(true);

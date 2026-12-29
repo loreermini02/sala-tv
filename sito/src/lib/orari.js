@@ -8,6 +8,7 @@ const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'lug
 const EXTRA = { conExtra: false, exTipo: 'minuti', exMin: 15, exVideo: 1, exTetto: 0, exVolte: 3, exAttesa: 60 };
 const GIORNO = { pausa: false, tutto: true, fasce: [[1260, 1380]], conLimite: false, limite: 60, ...EXTRA };
 export const COLORI = ['#8E3478', '#D06A1E', '#008C80', '#4A62C9', '#A87400', '#C24B78'], GRIGIO = '#7A6673';
+export const colore = (r) => r.generale ? GRIGIO : COLORI[r.colore % COLORI.length];
 export const TUTTI = [0, 1, 2, 3, 4, 5, 6];
 
 // Una regola come sta nelle tabelle, con tutto quello che manca. Un giorno vuoto non ha né orari né limiti.

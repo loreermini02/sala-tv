@@ -1,5 +1,9 @@
 // Tutto quello che passa da Supabase. La libreria si carica dopo aver mostrato la pagina.
-let c, conf;
+let c, conf, pronto;
+// La pagina si vede prima che il collegamento sia pronto: chi chiede qualcosa in quel momento aspetta.
+export const collegata = new Promise((r) => { pronto = r; });
+// L'ultimo pezzo guardato deve arrivare anche se si chiude la pagina.
+const manda = (u, o) => fetch(u, String(u).endsWith('/rpc/segna') ? { ...o, keepalive: true } : o);
 export const ACCESSO = 'sala:accesso';
 
 export async function collega(p, ascolta) {
@@ -7,8 +11,9 @@ export async function collega(p, ascolta) {
   const { createClient } = await import('@supabase/supabase-js');
   if (c) await c.auth.stopAutoRefresh();
   conf = p;
-  c = createClient(p.url, p.chiave, { auth: { storageKey: ACCESSO } });
+  c = createClient(p.url, p.chiave, { auth: { storageKey: ACCESSO }, global: { fetch: manda } });
   if (ascolta) c.auth.onAuthStateChange((che, s) => setTimeout(() => ascolta(che, s)));   // fuori dal suo giro: dentro si blocca
+  pronto();
   return c;
 }
 export async function sessione() {
@@ -24,7 +29,7 @@ export async function chiedi(domanda) {
   return data;
 }
 export const tab = (t) => c.from(t);
-export const fai = (f, dati) => chiedi(c.rpc(f, dati));
+export const fai = async (f, dati) => { await collegata; return chiedi(c.rpc(f, dati)); };
 
 export async function mandaLink(email) {
   const { error } = await c.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
@@ -44,6 +49,7 @@ export async function prova({ url, chiave }) {
 
 export function tipoDi(e) {
   const m = String(e?.message || e), k = e?.codice, s = e?.stato;
+  if (m.includes('regola: cambiata')) return 'cambiata';
   if (m.includes('youtube: chiave')) return 'ytChiave';
   if (m.includes('youtube: finite')) return 'ytFinite';
   if (m.includes('youtube: rete')) return 'ytRete';

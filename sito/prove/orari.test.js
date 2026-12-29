@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { intera, FESTIVI, feste, eccezioneIl, pezzi, regolePer, settimana, piuGiorni, fasceTxt, limiteTxt, giorniTxt, conArt } from '../src/lib/orari.js';
-import { conti, tempo, avvisoDi, momenti } from '../src/lib/conti.js';
+import { conti, tempo, avvisoDi, momenti, extraFinito } from '../src/lib/conti.js';
 import { controllo, doppie, insieme, sovrapposte } from '../src/lib/compatibili.js';
 
 const OGGI = '2026-12-28';   // un lunedì
@@ -104,4 +104,18 @@ test('eccezioni con date in comune, passate, o copiate dove non possono stare', 
 });
 test('come si scrive', () => {
   assert.equal(settimana(OGGI), 0); assert.equal(fasceTxt([[1260, 1440]]), '21:00-24:00'); assert.equal(limiteTxt(g(sera, 90)), ', 1 h 30 min'); assert.equal(giorniTxt([0, 1, 2, 3, 4]), 'dal lunedì al venerdì'); assert.equal(giorniTxt([5, 6]), 'sabato e domenica'); assert.equal(conArt('da', '2027-01-08'), 'dall’8 gennaio');
+});
+test('una regola nata oggi dice cosa vale davvero fino a mezzanotte', () => {
+  const larga = regola('n', ['A'], sette(g(null, null))), k = conti({ ora: [larga, gen], prima: [{ ...larga, attiva: false }, gen], oggi: OGGI, adesso: ora(16) }), x = k.oggiDi(larga);
+  assert.deepEqual(x.fasce, [[780, 840], [1260, 1320]]); assert.equal(x.tetto, 60); assert.equal(x.anche, 'Tutti gli altri canali'); assert.equal(k.oggiDi(gen).anche, '');
+});
+test('un Time Extra finito si chiude da solo', () => {
+  const e = { secondi: 0, video: [], fine: null }, visto = (v) => v === 'a', M = { minuti: 15, video: Infinity }, V = { minuti: Infinity, video: 1 };
+  assert.equal(extraFinito({ ...e, secondi: 899, video: ['a'] }, M, visto), false); assert.equal(extraFinito({ ...e, secondi: 900 }, M, visto), true); assert.equal(extraFinito({ ...e, secondi: 900, fine: 'x' }, M, visto), false);
+  assert.equal(extraFinito({ ...e, video: ['b'] }, V, visto), false); assert.equal(extraFinito({ ...e, video: ['a'] }, V, visto, 'a'), false); assert.equal(extraFinito({ ...e, video: ['a'] }, V, visto), true); assert.equal(extraFinito(e, null, visto), false);
+});
+test('da nessun limite a un limite con Time Extra: vale tutto subito', () => {
+  const libera = regola('gen', [], sette({})), nuova = regola('gen', [], sette(g(sera, 60, { conExtra: true, exTipo: 'minuti', exMin: 15, exVolte: 3, exAttesa: 60 }))), k = conti({ ora: [nuova], prima: [libera], oggi: OGGI, adesso: ora(22, 5) });
+  assert.equal(k.generale.ex.pronto, true); assert.equal(k.daDomani(nuova), false);
+  const prima = regola('gen', [], sette(g(sera, 60))), k2 = conti({ ora: [nuova], prima: [prima], oggi: OGGI, adesso: ora(22, 5) }); assert.equal(k2.generale.ex.pronto, false); assert.equal(k2.daDomani(nuova), true);
 });

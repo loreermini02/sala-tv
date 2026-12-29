@@ -55,6 +55,7 @@ export function controllo(r, regole, oggi, nomeR, nomeC) {
   const canaliTxt = (l) => elenco(l.map(nomeC)), male = r.giorni.findIndex((g) => g.attivo && doppie(g)), prima = regole.find((x) => x.id === r.id)?.eccezioni || [];
   const quando = (x) => (x.iso ? GIORNI[settimana(x.iso)] + ' ' + dataTxt(x.iso, oggi) : x.giorni.length > 1 ? giorniTxt(x.giorni) + ', per esempio ' + GIORNI[x.giorni[0]] : GIORNI[x.giorni[0]]) + ' ' + fasciaTxt(x.f);
   if (!r.generale && !r.nome.trim()) return { txt: 'Dai un nome alla regola.' };
+  if (!r.generale && regole.some((x) => x.id !== r.id && !x.generale && x.nome.trim().toLowerCase() === r.nome.trim().toLowerCase())) return { txt: 'Hai già una regola con questo nome.' };
   if (!r.generale && !r.canali.length) return { txt: 'Scegli almeno un canale.' };
   if (!giorniR(r).length) return { txt: 'Scegli almeno un giorno.' };
   if (male >= 0) return { txt: maiuscola(GIORNI[male]) + ': ' + doppie(r.giorni[male]) + '.' };

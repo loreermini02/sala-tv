@@ -1,6 +1,7 @@
 // Quanto si può ancora guardare, adesso. Funzioni pure.
 // "ora": le regole come sono adesso; "prima": quelle di stamattina. Oggi vale sempre la parte più stretta delle due:
 // così stringere vale subito e allargare da domani.
+import { maiuscola } from './testi.js';
 import { extraDi, extraStretto, giornoDi, incrocio, limiteDi, lunghe, pezzi, pezziDi, piuGiorni, regolePer, settimana, unisci, valeIl, GIORNI, conArt, hh, ore } from './orari.js';
 
 // usati: secondi di oggi per regola. extra: per regola { usati, visti, secondi, inCorso, finitoA }. adesso: minuti da mezzanotte.
@@ -17,8 +18,10 @@ export function conti({ ora, prima, oggi, adesso, usati = {}, extra = {} }) {
   function calcola(id, canale, solo) {
     const trova = (l) => { const r = l.find((x) => x.id === id); return r && valeIl(r, canale, oggi) ? r : null; };
     const o = solo === 'prima' ? null : trova(ora), p = solo === 'ora' ? null : trova(prima), qui = o || p, li = p || o;
-    const g = giornoDi(qui, oggi), g0 = giornoDi(li, oggi), x = extraDi(g), conf = extraStretto(x, extraDi(g0));
-    const vorrei = pezziDi(o ? ora : prima, canale, oggi, qui), fasce = incrocio(vorrei, pezziDi(p ? prima : ora, canale, oggi, li));
+    const g = giornoDi(qui, oggi), g0 = giornoDi(li, oggi), x = extraDi(g);
+    const vorrei = pezziDi(o ? ora : prima, canale, oggi, qui), erano = pezziDi(p ? prima : ora, canale, oggi, li), fasce = incrocio(vorrei, erano);
+    // Se stamattina non c'era nessun limite, un limite nuovo con il suo Time Extra resta più stretto: vale tutto subito.
+    const conf = limiteDi(g0) === Infinity && lunghe(erano) === 1440 ? x : extraStretto(x, extraDi(g0));
     const tetto = Math.min(limiteDi(g), limiteDi(g0)), fatti = Math.floor((usati[id] || 0) / 60), resta = Math.max(0, tetto - fatti);
     const allargato = lunghe(vorrei) > lunghe(fasce) || limiteDi(g) > limiteDi(g0) || !!x && (!conf || x.video > conf.video || x.minuti > conf.minuti || x.volte > conf.volte || x.attesa < conf.attesa);
     const fascia = fasce.find((f) => adesso >= f[0] && adesso < f[1]), regolare = !!fascia && resta > 0;
@@ -81,8 +84,18 @@ export function conti({ ora, prima, oggi, adesso, usati = {}, extra = {} }) {
   // Quello che si è allargato in questa regola aspetta domani?
   const daDomani = (r, seguiti = []) => r.generale ? generale.allargato || seguiti.some((n) => !ora.some((x) => x.canali.includes(n)) && piuTempo(n))
     : r.canali.some((n) => valeIl(r, n, oggi) ? conto(r.id, n).allargato || piuTempo(n, r) : prima.some((x) => x.id === r.id && valeIl(x, n, oggi)) && piuTempo(n));
-  return { oggi, adesso, piu, nome, conto, diCanale, diVideo, generale, righe, aperture, riapre, riapreRegola, daDomani, altreAperte: righe.some((x) => x.c && !x.r.generale && !x.c.chiusa) };
+  // Cosa vale oggi per una regola, da mostrare. Una regola nata oggi fino a mezzanotte conta insieme a quella che valeva stamattina ("anche").
+  function oggiDi(r) {
+    const canale = r.generale ? null : r.canali[0], c = conto(r.id, canale);
+    if (r.generale || prima.some((x) => x.id === r.id && valeIl(x, canale, oggi))) return { c, fasce: c.fasce, tetto: c.tetto, anche: '' };
+    const l = regolePer(prima, canale, oggi).filter((x) => x.id !== r.id), fasce = incrocio(c.fasce, pezzi(prima, canale, oggi)), tetto = Math.min(c.tetto, ...l.map((x) => limiteDi(giornoDi(x, oggi))));
+    return { c, fasce, tetto, anche: lunghe(fasce) < lunghe(c.fasce) || tetto < c.tetto ? nome(l[0]) : '' };
+  }
+  return { oggiDi, oggi, adesso, piu, nome, conto, diCanale, diVideo, generale, righe, aperture, riapre, riapreRegola, daDomani, altreAperte: righe.some((x) => x.c && !x.r.generale && !x.c.chiusa) };
 }
+
+// Un Time Extra finisce da solo quando i suoi minuti sono usati, o quando i suoi video sono partiti tutti e nessuno è rimasto a metà.
+export const extraFinito = (e, conf, visto, inCorso) => !e.fine && !!conf && (e.secondi >= conf.minuti * 60 || e.video.length >= conf.video && e.video.every((v) => visto(v) && v !== inCorso));
 
 // Avvisi prima della fine: il primo, poi uno ogni tanto. "ogni" a 0 vuol dire un avviso solo.
 export const momenti = ({ prima, ogni }) => { const r = [prima]; if (ogni) for (let m = prima - ogni; m > 0; m -= ogni) r.push(m); return r; };
@@ -112,4 +125,16 @@ export function tempo(c, adesso, riapre = null) {
   if (c.resta && f) p.push({ grande: finoTxt(f), sotto: 'fine fascia', riga: 'fino alle ' + finoTxt(f), poco: f[1] - adesso <= POCO.fascia });
   if (c.resta && riapre !== null) p.push({ grande: hh(riapre), sotto: 'riapre', riga: 'riapre alle ' + hh(riapre) });
   return { pezzi: p, barra: limite ? c.resta / c.tetto : null, poco };
+}
+// Perché adesso è fermo.
+export const motivo = (c) => c.fuori ? (c.giorno.pausa ? (c.nome ? 'Oggi niente video per «' + c.nome + '»' : 'Oggi niente video') : c.nome ? 'Fuori orario per «' + c.nome + '»' : 'Fuori orario')
+  : 'Hai usato i ' + c.tetto + ' minuti di ' + (c.nome ? '«' + c.nome + '»' : 'oggi');
+// Nel menu, con più regole: una riga per ognuna. "riapre" serve solo se è chiusa.
+export function rigaTempo(c, adesso, riapre) {
+  if (!c) return { corta: 'In pausa' };
+  if (c.chiusa) { const r = maiuscola(riapre.txt); return riapre.oggi && c.tetto < Infinity ? { sx: ore(c.resta), dx: riapre.txt } : { sx: r }; }
+  const t = tempo(c, adesso), [a, b] = t.pezzi, base = { aperta: true, barra: t.barra, poco: t.poco };
+  if (!a) return { ...base, sx: 'Senza limiti' };
+  if (c.ex.attivo) return { ...base, sx: c.ex.conf.video < Infinity ? 'Video extra ' + a.grande : a.grande, dx: b ? b.grande : c.ex.conf.video < Infinity ? '' : 'Time Extra', pocoSx: a.poco, pocoDx: b ? b.poco : a.poco };
+  return { ...base, sx: b ? a.grande : maiuscola(a.riga), dx: b ? b.riga : '', pocoSx: a.poco, pocoDx: b?.poco };
 }
