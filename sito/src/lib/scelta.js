@@ -1,23 +1,46 @@
 // Quali video nuovi proporre. Funzioni pure: niente rete, si provano da sole con "npm run prova".
 export const SOGLIE = { molto: 60, normale: 35, poco: 20 };
 const PESI = { poco: 0.5, normale: 1, molto: 2 };
+const finito = (s) => s.forza > 0.5;
 
 // Come la Sala impara. Ogni segnale è un video: forza 1 se finito, quasi 0 se lasciato subito, -1 se "Non mi interessa".
-// Dopo tre settimane un segnale vale la metà. Un interesse scelto può pesare meno (fino a 0,5) ma non sparisce mai.
+// Dopo tre settimane un segnale vale la metà.
 const vale = (s) => s.forza * 0.5 ** (s.giorni / 21);
+
+// Quanto si guarda ogni interesse, in confronto a quanto dice il suo peso: 1 è come previsto, 2 il doppio.
+// "prima" sono i video che si immaginano già guardati, perché pochi segnali non cambino tutto.
+function seguito(interessi, segnali, prima) {
+  const pesi = interessi.map((i) => PESI[i.peso] ?? 1), somma = (l) => l.reduce((a, x) => a + x, 0);
+  const punti = interessi.map((i, k) => Math.max(0, prima * pesi[k] + somma(segnali.map((s) => vale(s) * (s.temi?.[i.tema] || 0) / 100))));
+  const base = somma(punti) / somma(pesi) || 1;
+  return punti.map((p, k) => p / pesi[k] / base);
+}
+
+// Il peso scelto a mano vale com'è. Su Automatico lo decide l'uso, tra 0,5 e 2: un interesse acceso non sparisce mai.
 export function impara(interessi, segnali) {
-  const punti = Object.fromEntries(interessi.map((i) => [i.tema, 0]));
-  let quanti = 0;
-  for (const s of segnali) { const k = vale(s); quanti += Math.abs(k); for (const i of interessi) punti[i.tema] += k * (s.temi?.[i.tema] || 0) / 100; }
-  const media = interessi.reduce((a, i) => a + punti[i.tema], 0) / (interessi.length || 1);
-  const scala = Math.max(1, ...interessi.map((i) => Math.abs(punti[i.tema] - media))), fiducia = Math.min(1, quanti / 10);
-  return interessi.map((i) => ({ ...i, forza: PESI[i.peso] ?? 2 ** (fiducia * (punti[i.tema] - media) / scala) }));
+  const r = seguito(interessi, segnali, 3);
+  return interessi.map((i, k) => ({ ...i, forza: PESI[i.peso] ?? Math.min(2, Math.max(0.5, r[k])) }));
+}
+
+// Se per tre settimane un interesse si guarda molto più o molto meno di quanto dice il peso scelto a mano, la Sala propone di cambiarlo.
+// daGiorni: da quanto vale la scelta. proposti: quanti consigli su quel tema nelle tre settimane, e quanti finiti.
+export const FINESTRA = 21;
+export function daCambiare(interessi, segnali, proposti) {
+  const ultimi = segnali.filter((s) => s.giorni <= FINESTRA);
+  if (ultimi.filter(finito).length < 12) return null;
+  const r = seguito(interessi, ultimi, 1);
+  return interessi.map((i, k) => {
+    const livelli = Object.keys(PESI), piu = r[k] > 1, a = livelli[livelli.indexOf(i.peso) + (piu ? 1 : -1)];   // un passo per volta
+    const finiti = ultimi.filter((s) => finito(s) && (s.temi?.[i.tema] || 0) >= 40).length, suoi = proposti[i.tema] || { quanti: 0, finiti: 0 };
+    if (!PESI[i.peso] || !a || i.daGiorni < FINESTRA || (piu ? r[k] < 1.75 || finiti < 4 : r[k] > 0.57 || suoi.quanti < 5)) return null;
+    return { tema: i.tema, da: i.peso, a, piu, finiti: piu ? finiti : suoi.finiti, proposti: suoi.quanti, quanto: Math.abs(Math.log(r[k] || 0.01)) };
+  }).filter(Boolean).sort((x, y) => y.quanto - x.quanto)[0] || null;
 }
 
 // Un tema che si guarda spesso senza averlo scelto: la Sala chiede, non lo aggiunge da sola.
 export function daProporre(segnali, esclusi) {
   const conta = {};
-  for (const s of segnali) if (s.forza > 0.5 && s.giorni <= 30) for (const [t, q] of Object.entries(s.temi || {})) if (q >= 40 && !esclusi.has(t)) conta[t] = (conta[t] || 0) + 1;
+  for (const s of segnali) if (finito(s) && s.giorni <= 30) for (const [t, q] of Object.entries(s.temi || {})) if (q >= 40 && !esclusi.has(t)) conta[t] = (conta[t] || 0) + 1;
   const [t, n] = Object.entries(conta).sort((a, b) => b[1] - a[1])[0] || [];
   return n >= 3 ? { tema: t, video: n } : null;
 }
@@ -26,28 +49,39 @@ export function daProporre(segnali, esclusi) {
 export function affinita(temi, interessi) {
   let somma = 0, punti = 0, tema = null, meglio = 0;
   for (const i of interessi) {
-    const q = temi?.[i.tema] || 0, p = q * (i.forza ?? 1);
-    somma += q; punti += p;
-    if (p > meglio) { meglio = p; tema = i.tema; }
+    const q = temi?.[i.tema] || 0;
+    somma += q; punti += q * (i.forza ?? 1);
+    if (q > meglio) { meglio = q; tema = i.tema; }
   }
   return { somma, punti, tema };
 }
 
-// gia: i consigli di oggi già in lista. Meglio pochi e giusti: sotto la soglia non si riempie.
-export function scegli(candidati, interessi, imp, gia = []) {
-  const soglia = SOGLIE[imp.consigli_in_tema] ?? SOGLIE.normale, scelti = [], perTema = {}, perCanale = {};
-  for (const g of gia) { perCanale[g.canale] = (perCanale[g.canale] || 0) + 1; perTema[g.tema] = (perTema[g.tema] || 0) + 1; }
-  let resto = candidati.map((v) => ({ v, ...affinita(v.temi, interessi) })).filter((x) => x.tema && x.somma >= soglia);
-  while (gia.length + scelti.length < imp.consigli_al_giorno && resto.length) {
-    resto = resto.filter(({ v }) => (!imp.consigli_per_canale || (perCanale[v.canale] || 0) < imp.consigli_per_canale)
-      && (!imp.consigli_canali || perCanale[v.canale] || Object.keys(perCanale).length < imp.consigli_canali));
+// La parte dei posti che tocca a ogni interesse. In tutto fa 1.
+export function parti(interessi) {
+  const tot = interessi.reduce((a, i) => a + (i.forza ?? 1), 0);
+  return Object.fromEntries(interessi.map((i) => [i.tema, (i.forza ?? 1) / tot]));
+}
+
+// gia: i consigli di oggi già in lista. prima: quelli dei sette giorni prima.
+// Meglio pochi e giusti: sotto la soglia non si riempie. I posti di un interesse senza video adatti vanno agli altri interessi.
+export function scegli(candidati, interessi, imp, gia = [], prima = []) {
+  const soglia = SOGLIE[imp.consigli_in_tema] ?? SOGLIE.normale, parte = parti(interessi), scelti = [], perTema = {}, perCanale = {};
+  const segna = (tema, canale) => { perCanale[canale] = (perCanale[canale] || 0) + 1; perTema[tema] = (perTema[tema] || 0) + 1; };
+  for (const g of gia) segna(g.tema, g.canale);
+  // Dai giorni prima ognuno porta al massimo un posto in più o in meno: così anche chi pesa poco ha il suo turno.
+  const avuti = prima.filter((x) => parte[x.tema]), credito = {};
+  for (const t in parte) credito[t] = Math.max(-1, Math.min(1, avuti.length * parte[t] - avuti.filter((x) => x.tema === t).length));
+  let resto = candidati.map((v) => ({ v, ...affinita(v.temi, interessi) })).filter((x) => x.tema && x.somma >= soglia).sort((a, b) => b.punti - a.punti);
+  for (let posti = gia.length; posti < imp.consigli_al_giorno; posti++) {
+    resto = resto.filter(({ v }) => (perCanale[v.canale] || 0) < imp.consigli_per_canale
+      && (perCanale[v.canale] || Object.keys(perCanale).length < imp.consigli_canali));
     if (!resto.length) break;
-    // Un altro video sullo stesso tema vale un po' meno, così non sono tutti uguali.
-    const voto = (x) => x.punti * 0.85 ** (perTema[x.tema] || 0);
-    const x = resto.reduce((a, b) => (voto(b) > voto(a) ? b : a));
+    // Tocca all'interesse più indietro rispetto alla sua parte; tra i suoi video, al più in tema.
+    const indietro = (x) => Math.round(1e6 * (parte[x.tema] * (posti + 1) + credito[x.tema] - (perTema[x.tema] || 0)));
+    const x = resto.reduce((a, b) => (indietro(b) > indietro(a) ? b : a));
     resto.splice(resto.indexOf(x), 1);
     scelti.push({ video: x.v.id, tema: x.tema });
-    perCanale[x.v.canale] = (perCanale[x.v.canale] || 0) + 1; perTema[x.tema] = (perTema[x.tema] || 0) + 1;
+    segna(x.tema, x.v.canale);
   }
   return scelti;
 }

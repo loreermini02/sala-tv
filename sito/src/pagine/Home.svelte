@@ -1,6 +1,7 @@
 <script module>
   // Fuori dalla pagina, così tornando da un video si ritrova tutto com'era.
   let stato = $state({ q: '', filtro: 'tutti', ora: 0, riprendi: 3 });
+  let accanto = $derived(sala.riprendi.length > 0 || !!sala.domanda);   // la colonna di destra
 </script>
 <script>
   import { sala } from '../lib/sala.svelte.js';
@@ -9,6 +10,7 @@
   import { tipoDi } from '../lib/rete.js';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
+  import Domanda from '../pezzi/Domanda.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
   import Griglia from '../pezzi/Griglia.svelte';
 
@@ -62,12 +64,8 @@
   {#if lavoro}<div class="lavoro nota" role="status"><span class="punto"></span>{lavoro}</div>{/if}
 
   {#if !cercando && filtro === 'tutti'}
-    {#if sala.proposta}
-      <div class="riquadro proposta" transition:apre><span>Ultimamente hai guardato {sala.proposta.video} video di <strong>{sala.proposta.nome}</strong>. Lo aggiungo ai tuoi interessi?</span>
-        <span class="fila"><button class="tasto forte" onclick={() => sala.interesse(sala.proposta.tema, 'acceso')}>Sì, aggiungilo</button><button class="tasto vuoto" onclick={() => sala.interesse(sala.proposta.tema, 'rifiutato')}>No</button></span></div>
-    {/if}
-    {#if t || sala.riprendi.length}
-      <div class={['alto', { due: t && sala.riprendi.length }]}>
+    {#if t || accanto}
+      <div class={['alto', { due: t && accanto }]}>
         {#if t}
           <section aria-label="Per te">
             <div class="capo"><h2>Per te</h2>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Consiglio precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Consiglio successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
@@ -79,8 +77,9 @@
             </div>{/key}
           </section>
         {/if}
-        {#if sala.riprendi.length}
-          <section aria-label="Da riprendere">
+        {#if accanto}
+          <section aria-label={sala.riprendi.length ? 'Da riprendere' : 'Una domanda'}>
+            {#if sala.riprendi.length}
             <div class="capo"><h2>Da riprendere</h2></div>
             <div class="ripresi">
               {#each sala.riprendi.slice(0, stato.riprendi) as v (v.id)}
@@ -88,6 +87,8 @@
               {/each}
               {#if sala.riprendi.length > stato.riprendi}<button class="tasto" onclick={() => { stato.riprendi = 99; }}>Mostra gli altri {sala.riprendi.length - stato.riprendi}</button>{/if}
             </div>
+            {/if}
+            {#if sala.domanda}<Domanda d={sala.domanda} />{/if}
           </section>
         {/if}
       </div>
@@ -121,7 +122,6 @@
   .scelte { margin: 0 -3px 14px; }
   .lavoro { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
   .punto { width: 10px; height: 10px; border-radius: 5px; background: var(--arancio); animation: respira 1.4s ease-in-out infinite; }
-  .proposta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 20px; }
   .alto { display: grid; gap: 8px 36px; }
   .alto:not(.due) .grande { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; }
   .alto:not(.due) .titolo { padding-top: 4px; font-size: 26px; }

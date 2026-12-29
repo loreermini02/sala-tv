@@ -1,12 +1,12 @@
 // Lo stato di tutta la Sala. Regola: prima si cambia ciò che si vede, poi si salva.
 import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
-import { impara, scegli, daProporre } from './scelta.js';
-import { piano } from './testi.js';
+import { impara, scegli, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { piano, maiuscola, minuscola } from './testi.js';
 
-const VERSIONE = 2;   // le tabelle che questa pagina si aspetta
+const VERSIONE = 3;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
-const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'regola', 'video', 'visioni', 'consigli', 'rifiuti', 'oggi'];
+const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'regola', 'video', 'visioni', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
 const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E' };
 
@@ -21,11 +21,12 @@ class Sala {
   email = $state('');
 
   imp = $state.raw({}); temi = $state.raw([]); interessi = $state.raw([]); canali = $state.raw([]); filtri = $state.raw([]); regola = $state.raw(null);
-  video = $state.raw([]); visioni = $state.raw({}); consigli = $state.raw([]); rifiuti = $state.raw([]); oggi = $state.raw('');
+  video = $state.raw([]); visioni = $state.raw({}); consigli = $state.raw([]); storico = $state.raw([]); rifiuti = $state.raw([]); oggi = $state.raw('');
   cerca = $state(0);                // ricerche di video nuovi in corso
   conti = $state({ fase: '', fatti: 0, tot: 0, scarico: 0 });   // il calcolo delle percentuali
 
   temaDi = $derived(new Map(this.temi.map((t) => [t.id, t])));
+  lingue = $derived(this.imp.lingue_consigli || ['it', 'en']);   // dei consigli; vuoto: nessun consiglio
   accesi = $derived(this.interessi.filter((i) => i.stato === 'acceso'));
   seguiti = $derived(this.canali.filter((c) => c.seguito).sort((a, b) => a.nome.localeCompare(b.nome, 'it')));
   canaleDi = $derived(new Map(this.canali.map((c) => [c.id, c])));
@@ -37,16 +38,40 @@ class Sala {
   riprendi = $derived(this.schede.filter((v) => v.stato === 'iniziato').sort((a, b) => b.ultima - a.ultima));
   visti = $derived(this.schede.filter((v) => v.vista?.visto).sort((a, b) => new Date(b.vista.visto) - new Date(a.vista.visto)));
   archivio = $derived(this.schede.filter((v) => v.stato === 'archivio'));
-  perTe = $derived(this.imp.consigli_accesi === false ? [] : this.consigli.filter((c) => c.giorno === this.oggi && c.esito !== 'non_interessa' && c.dati && !this.visioni[c.video]?.visto && this.accesi.some((i) => i.tema === c.tema))
-    .map((c) => ({ ...this.scheda(c.dati), perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%' })));
+  perTe = $derived(this.imp.consigli_accesi === false ? [] : this.consigli.filter((c) => c.giorno === this.oggi && c.esito !== 'non_interessa' && c.dati && !this.visioni[c.video]?.visto && this.vale(c))
+    .map((c) => ({ ...this.scheda(c.dati), perTema: c.tema, perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%' })));
+
+  // Un consiglio resta buono finché il suo tema è acceso e la sua lingua è tra quelle scelte.
+  vale(c) { return this.accesi.some((i) => i.tema === c.tema) && (!c.dati?.lingua || this.lingue.includes(c.dati.lingua)); }
 
   // Cosa ha insegnato l'uso: video guardati e "Non mi interessa".
   segnali = $derived([
     ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => { const x = this.visioni[v.id], q = x.visto ? 1 : Math.min(1, x.guardati / (v.durata || 1)); return { temi: v.temi, forza: q * q, giorni: giorni(x.ultima) }; }),
     ...this.rifiuti.map((r) => ({ temi: r.dati?.temi, forza: -1, giorni: giorni(r.proposto) }))]);
-  proposta = $derived.by(() => {
-    const no = new Set(this.interessi.filter((i) => i.stato !== 'rifiutato' || giorni(i.dal) < 90).map((i) => i.tema)), p = daProporre(this.segnali, no);
-    return p && { ...p, nome: this.temaDi.get(p.tema)?.nome };
+  forze = $derived(impara(this.accesi, this.segnali));   // quanto pesa adesso ogni interesse
+  parti = $derived(parti(this.forze));
+
+  // Un peso scelto a mano che non corrisponde più a quello che si guarda.
+  cambio = $derived.by(() => {
+    if (this.imp.consigli_accesi === false) return null;
+    const suoi = {};
+    for (const x of this.storico) { const s = suoi[x.tema] ??= { quanti: 0, finiti: 0 }; s.quanti++; if (this.visioni[x.video]?.visto) s.finiti++; }
+    return daCambiare(this.accesi.map((i) => ({ ...i, daGiorni: giorni(i.peso_dal) })), this.segnali, suoi);
+  });
+  // Quello che la Sala chiede, una domanda per volta: cambiare un peso, o aggiungere un tema che si guarda spesso. Senza un sì non cambia niente.
+  domanda = $derived.by(() => {
+    const c = this.cambio, di = (t) => minuscola(this.temaDi.get(t)?.nome || '');
+    if (c) {
+      const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.da), a = maiuscola(c.a);
+      return { tema: c.tema, txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Sì, metti ' + a, noTxt: 'No, lascia ' + da,
+        nota: 'Nelle ultime tre settimane' + (c.piu ? ' ne hai finiti ' + c.finiti + '. Vuoi che pesi di più?' : ', su ' + c.proposti + ' consigliati, ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti) + '. Vuoi che pesi di meno?') + ' Passa da ' + da + ' a ' + a + '.',
+        si: () => { this.pesa(c.tema, c.a); this.avverti(maiuscola(di(c.tema)) + ' ora pesa ' + a + '.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },
+        // Dopo un no se ne riparla tra due mesi.
+        no: () => { this.ritocca(c.tema, { peso_dal: new Date(Date.now() + (60 - FINESTRA) * 864e5).toISOString() }); this.avverti('Va bene, ' + di(c.tema) + ' resta a ' + da + '.'); } };
+    }
+    const p = daProporre(this.segnali, new Set(this.interessi.filter((i) => i.stato !== 'rifiutato' || giorni(i.dal) < 90).map((i) => i.tema)));
+    return p && { txt: 'Ultimamente guardi video di ' + di(p.tema), nota: 'Ne hai finiti ' + p.video + ' nell’ultimo mese. Lo aggiungo ai tuoi interessi?', siTxt: 'Sì, aggiungilo', noTxt: 'No',
+      si: () => this.interesse(p.tema, 'acceso'), no: () => this.interesse(p.tema, 'rifiutato') };
   });
 
   scheda(v) {
@@ -115,13 +140,14 @@ class Sala {
       return v;
     };
     const da = new Date(Date.now() - 60 * 864e5).toISOString();
-    const [ver, imp, temi, interessi, canali, filtri, regole, video, visioni, consigli, rifiuti, oggi] = await Promise.all([
+    const [ver, imp, temi, interessi, canali, filtri, regole, video, visioni, consigli, rifiuti, oggi, storico] = await Promise.all([
       fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo,descrizione').order('ordine')), chiedi(tab('interessi').select('*')),
       chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), chiedi(tab('regole').select('id').eq('generale', true)), tutti(), chiedi(tab('visioni').select('*').limit(5000)),
-      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)), fai('oggi_sala')]);
+      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)), fai('oggi_sala'),
+      chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
     if (ver < VERSIONE) throw Object.assign(new Error('tabelle'), { codice: 'PGRST202', stato: 404 });
     if (!imp.length) return false;
-    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, regola: regole[0]?.id, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), consigli: consigli.reverse(), rifiuti, oggi });
+    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, regola: regole[0]?.id, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), consigli: consigli.reverse(), rifiuti, oggi, storico });
     this.riga = imp[0].errore_youtube ? 'yt' + { chiave: 'Chiave', finite: 'Finite', rete: 'Rete' }[imp[0].errore_youtube] : null;
     this.ultima = Date.now();
     this.ricorda();
@@ -166,13 +192,27 @@ class Sala {
 
   interesse(tema, stato) {
     const c = this.interessi.find((i) => i.tema === tema), dal = new Date().toISOString();
-    this.interessi = stato ? [...this.interessi.filter((i) => i !== c), { peso: 'automatico', ...c, tema, stato, dal }] : this.interessi.filter((i) => i !== c);
+    this.interessi = stato ? [...this.interessi.filter((i) => i !== c), { peso: 'automatico', peso_dal: dal, ...c, tema, stato, dal }] : this.interessi.filter((i) => i !== c);
     if (stato === 'acceso' && c?.stato !== 'acceso') this.daCercare++;
-    clearTimeout(this.tInt);
-    this.tInt = setTimeout(() => this.cercaNuovi(), 2500);
+    this.rifai();
     return this.salva(stato ? { t: 'interessi', a: 'upsert', su: 'tema', v: { tema, stato, dal } } : { t: 'interessi', a: 'delete', dove: { tema } });
   }
   impostazione(d) { this.imp = { ...this.imp, ...d }; return this.salva({ t: 'impostazioni', a: 'update', v: d, dove: { unico: true } }); }
+
+  pesa(tema, peso) {
+    if (this.interessi.find((i) => i.tema === tema)?.peso === peso) return;
+    this.rifai();
+    return this.ritocca(tema, { peso, peso_dal: new Date().toISOString() });
+  }
+  ritocca(tema, d) { this.interessi = this.interessi.map((i) => i.tema === tema ? { ...i, ...d } : i); return this.salva({ t: 'interessi', a: 'update', v: d, dove: { tema } }); }
+  // Ogni scelta sui consigli rifà la lista di oggi.
+  consiglia(d) {
+    if (d.lingue_consigli?.some((l) => !this.lingue.includes(l))) this.daCercare += this.accesi.length;   // una lingua nuova si cerca subito
+    this.rifai();
+    return this.impostazione(d);
+  }
+  daRifare = $state(false);
+  rifai() { this.daRifare = true; clearTimeout(this.tInt); this.tInt = setTimeout(() => this.lavora(), 1200); }
 
   async segui(c) {
     this.canali = [...this.canali.filter((x) => x.id !== c.id), { quanti: 0, ogni: 'settimana', ...c, seguito: true, attivo: true, arriva: true }];
@@ -232,18 +272,22 @@ class Sala {
     this.lavorando = false;
   }
   async scegliOggi() {
-    if (this.imp.consigli_accesi === false || !this.accesi.length) return;
-    const oggi = await fai('oggi_sala'), gia = this.consigli.filter((c) => c.giorno === oggi);
+    const daCapo = this.daRifare; this.daRifare = false;
+    if (this.imp.consigli_accesi === false || !this.accesi.length || !this.lingue.length) return;
+    const oggi = await fai('oggi_sala'), diOggi = this.consigli.filter((c) => c.giorno === oggi);
+    const settimana = new Date(new Date(oggi) - 7 * 864e5).toISOString().slice(0, 10);
     this.oggi = oggi;
-    if (gia.length >= this.imp.consigli_al_giorno) return;
-    const lingue = (this.imp.lingue_consigli || ['it', 'en']).join(',');
+    // Rifacendo la lista restano i consigli già aperti, visti o rifiutati: contano nel numero del giorno.
+    const via = daCapo ? diOggi.filter((c) => !c.esito && !this.visioni[c.video]) : [], gia = diOggi.filter((c) => !via.includes(c));
+    if (gia.length >= this.imp.consigli_al_giorno && !via.length) return;
+    if (via.length) await chiedi(tab('consigli').delete().is('esito', null).in('video', via.map((c) => c.video)));
     const tutti = await chiedi(tab('video').select(COLONNE + ',c:consigli(video),v:visioni(video)').eq('origine', 'consiglio').eq('stato', 'ok').eq('tolto', false).neq('formato', 'short').not('temi', 'is', null).is('c', null).is('v', null)
-      .or('lingua.is.null,lingua.in.(' + lingue + ')').order('entrato', { ascending: false }).limit(400));
-    const nuovi = scegli(tutti.filter((v) => !this.canaleDi.get(v.canale)?.seguito), impara(this.accesi, this.segnali), this.imp, gia.map((c) => ({ canale: c.dati?.canale, tema: c.tema })));
-    if (!nuovi.length) return;
-    await chiedi(tab('consigli').upsert(nuovi, { onConflict: 'video', ignoreDuplicates: true }));
+      .or('lingua.is.null,lingua.in.(' + this.lingue.join(',') + ')').order('entrato', { ascending: false }).limit(400));
+    const nuovi = scegli(tutti.filter((v) => !this.canaleDi.get(v.canale)?.seguito), this.forze, this.imp, gia.map((c) => ({ canale: c.dati?.canale, tema: c.tema })), this.storico.filter((c) => c.giorno < oggi && c.giorno >= settimana));
+    if (nuovi.length) await chiedi(tab('consigli').upsert(nuovi, { onConflict: 'video', ignoreDuplicates: true }));
     const dati = new Map(tutti.map((v) => [v.id, v])), proposto = new Date().toISOString();
-    this.consigli = [...this.consigli, ...nuovi.map((n) => ({ ...n, giorno: oggi, proposto, esito: null, dati: dati.get(n.video) }))];
+    if (nuovi.length || via.length) this.consigli = [...this.consigli.filter((c) => !via.includes(c)), ...nuovi.map((n) => ({ ...n, giorno: oggi, proposto, esito: null, dati: dati.get(n.video) }))];
+    this.storico = [...this.storico.filter((c) => !via.some((x) => x.video === c.video)), ...nuovi.map((n) => ({ ...n, giorno: oggi }))];
     this.ricorda();
   }
 }

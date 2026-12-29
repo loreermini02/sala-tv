@@ -14,7 +14,7 @@ async function accendi(sala) {
 }
 
 const mancano = (sala, col, opz) => tab('video').select(col, opz).is('temi', null).eq('tolto', false).neq('stato', 'rimosso')
-  .or('origine.neq.consiglio,formato.neq.short').or('origine.neq.consiglio,lingua.is.null,lingua.in.(' + (sala.imp.lingue_consigli || ['it', 'en']).join(',') + ')');
+  .or('origine.neq.consiglio,formato.neq.short').or('origine.neq.consiglio,lingua.is.null' + (sala.lingue.length ? ',lingua.in.(' + sala.lingue.join(',') + ')' : ''));
 
 async function giro(sala) {
   const { count, error, status } = await mancano(sala, 'id', { count: 'exact', head: true });

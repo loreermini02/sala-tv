@@ -17,7 +17,12 @@ export const ora = (t) => ORA.format(new Date(t));
 const NUM = new Intl.NumberFormat('it');
 export const iscritti = (n) => n == null ? 'Iscritti nascosti' : n >= 1e6 ? NUM.format(Math.round(n / 1e5) / 10) + (n < 1.05e6 ? ' milione di iscritti' : ' milioni di iscritti') : n >= 1e4 ? NUM.format(Math.round(n / 1e3)) + ' mila iscritti' : NUM.format(n) + (n === 1 ? ' iscritto' : ' iscritti');
 export const conta = (n, uno = 'video', tanti = 'video') => NUM.format(n) + ' ' + (n === 1 ? uno : tanti);
-export const LINGUE = { it: 'italiano', en: 'inglese', es: 'spagnolo', fr: 'francese', de: 'tedesco', pt: 'portoghese' };
+export const elenco = (l) => l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l.at(-1) : l[0] || '';
+export const minuscola = (t) => t.replace(/^\p{Lu}(?=\p{Ll})/u, (x) => x.toLowerCase());   // non tocca AI e simili
+export const maiuscola = (t) => t.replace(/^./u, (x) => x.toUpperCase());
+export const LINGUE = { it: 'italiano', en: 'inglese', es: 'spagnolo', fr: 'francese', de: 'tedesco', pt: 'portoghese', nl: 'olandese', pl: 'polacco', ro: 'rumeno', ru: 'russo', ja: 'giapponese', ko: 'coreano' };
+const ALTRE = new Intl.DisplayNames('it', { type: 'language' });
+export const lingua = (l) => { try { return LINGUE[l] || ALTRE.of(l); } catch { return l; } };
 
 // Da un link di YouTube all'identificativo del video. Vuoto: non è il link di un video.
 export function videoDa(testo) {

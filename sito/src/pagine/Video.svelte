@@ -4,7 +4,7 @@
   import { chiedi, fai, tab, tipoDi } from '../lib/rete.js';
   import { dispositivo } from '../lib/memoria.js';
   import { preparaPlayer } from '../lib/player.js';
-  import { durata, minuto, quando, LINGUE } from '../lib/testi.js';
+  import { durata, minuto, quando, lingua } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -125,7 +125,7 @@
           {#if consiglio}<div class="fatto"><span>Perché qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}</strong></div>{/if}
           <div class="fatto"><span>Dura</span><strong>{durata(v.durata)}</strong></div>
           <div class="fatto"><span>Uscito</span><strong>{quando(v.pubblicato)}</strong></div>
-          {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{LINGUE[v.lingua] || v.lingua}</strong></div>{/if}
+          {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{lingua(v.lingua)}</strong></div>{/if}
           <div class="fatto"><span>Stato</span><Stato {v} lungo /></div>
           <div class="fatto temi"><span>Di cosa parla</span><div>{#each v.top.slice(0, 4).filter((t) => t[1] >= 3) as [t, q] (t)}<div class="tema"><span>{sala.temaDi.get(t)?.nome}</span><b>{q}%</b><i><i style:width="{q}%"></i></i></div>{:else}<strong>Lo sto ancora capendo</strong>{/each}{#if v.top.length}<small>{v.top[0][1] < 30 ? 'Nessun tema spicca. ' : ''}Calcolato dalla Sala, non da YouTube.</small>{/if}</div></div>
           <div class="fila azioni">
