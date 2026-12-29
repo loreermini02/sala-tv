@@ -18,13 +18,15 @@ select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');
 select pg_temp.rifiuta('senza accesso non si prende la Sala', 'select public.prendi_sala()');
+select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 2);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('il primo la prende', prendi_sala());
 insert into canali (id, nome, seguito) values ('UCaaaaaaaaaaaaaaaaaaaaaa', 'Canale di prova', true);
 insert into video (id, canale, titolo, durata, origine, temi) values ('aaaaaaaaaaa', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Prova', 600, 'canale', '{"economia": 97, "storia": 3}');
 select pg_temp.rifiuta('percentuali che fanno 99', $$update public.video set temi = '{"economia": 96, "storia": 3}'$$);
 select pg_temp.rifiuta('percentuali non numeriche', $$update public.video set temi = '{"economia": "100"}'$$);
-insert into regole (id, generale, oggi) values ('00000000-0000-0000-0000-0000000000aa', true, '{"canali": [], "giorni": [1,2,3,4,5,6,7]}');
+select pg_temp.ok('una regola generale c''è già', (select count(*) = 1 from regole where generale));
+update regole set id = '00000000-0000-0000-0000-0000000000aa' where generale;
 select pg_temp.rifiuta('due regole generali', $$insert into public.regole (generale, oggi) values (true, '{"giorni": [1,2,3,4,5,6,7]}')$$);
 select pg_temp.rifiuta('regola con sei giorni', $$insert into public.regole (nome, oggi) values ('x', '{"giorni": [1,2,3,4,5,6]}')$$);
 select pg_temp.ok('segna 30 secondi', segna('aaaaaaaaaaa', '00000000-0000-0000-0000-0000000000aa', 30, 300, '00000000-0000-0000-0000-00000000000d'));

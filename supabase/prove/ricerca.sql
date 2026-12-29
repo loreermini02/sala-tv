@@ -24,7 +24,7 @@ begin
   if m = 'finite' then return (403, '', null, '{"error":{"errors":[{"reason":"quotaExceeded"}]}}')::extensions.http_response; end if;
   if m = 'rete' then raise exception 'timeout'; end if;
   if u like '%/playlistItems?%' then
-    select jsonb_agg(jsonb_build_object('contentDetails', jsonb_build_object('videoId', 'aaaaaaaaa0' || n, 'videoPublishedAt', case when n = 7 and m = 'nuovo' then now() + interval '1 minute' else now() - (8 - n) * interval '1 day' end)) order by n desc) into j
+    select jsonb_agg(jsonb_build_object('snippet', jsonb_build_object('title', 'Titolo ' || n), 'contentDetails', jsonb_build_object('videoId', 'aaaaaaaaa0' || n, 'videoPublishedAt', case when n = 7 and m = 'nuovo' then now() + interval '1 minute' else now() - (8 - n) * interval '1 day' end)) order by n desc) into j
       from generate_series(case when m = 'nuovo' then 1 else 2 end, case when m = 'nuovo' then 7 else 6 end) n;
   elsif u like '%/search?%type=channel%' or (u like '%/search?%' and u like '%channel&%' and u not like '%videoEmbeddable%') then j := '[{"id":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa"}}]';
   elsif u like '%/search?%' then
@@ -57,6 +57,9 @@ select pg_temp.ok('trova un canale da un link', trova_canale('https://www.youtub
 select pg_temp.ok('nome che non esiste', trova_canale('@nessuno') is null);
 select pg_temp.ok('testo a caso', trova_canale('ciao') is null);
 select pg_temp.ok('cerca canali per nome', jsonb_array_length(cerca_canali('canale')) = 1);
+select pg_temp.ok('di base niente Short e nessun limite', (select count(*) = 1 and min(valore) = 'short' from filtri) and (select count(*) = 1 from regole where generale));
+select pg_temp.ok('gli Short restano fuori già all''inizio', segui_canale('@canalea') = 4 and not exists (select 1 from video where formato = 'short'));
+delete from filtri; reset role; delete from video; set role authenticated;
 select pg_temp.ok('seguendo un canale entrano gli ultimi 5', segui_canale('@canalea') = 5);
 select pg_temp.ok('Short riconosciuto', (select formato = 'short' from video where id = 'aaaaaaaaa03'));
 select pg_temp.ok('solo su YouTube riconosciuto', (select stato = 'solo_youtube' from video where id = 'aaaaaaaaa04'));
@@ -68,8 +71,31 @@ reset role;
 select pg_temp.ok('niente di nuovo, niente entra', giro_canali() = 0);
 update finto set modo = 'nuovo';
 select giro_canali();
-select pg_temp.ok('entra solo il video uscito dopo', exists (select 1 from video where id = 'aaaaaaaaa07') and not exists (select 1 from video where id = 'aaaaaaaaa01'));
+select pg_temp.ok('entra solo il video uscito dopo', exists (select 1 from video where id = 'aaaaaaaaa07' and not tolto) and not exists (select 1 from video where id = 'aaaaaaaaa01'));
 select pg_temp.ok('ora dell''ultimo controllo', (select ultimo_controllo is not null and errore_youtube is null from impostazioni));
+-- Regole di ingresso: si prova sempre con a07, che si chiama "Titolo aaaaaaaaa07", dura 62 minuti ed è in italiano.
+create function pg_temp.entra(campo text, verso text, valore text) returns boolean language plpgsql as $$ begin
+  delete from filtri; delete from video where id = 'aaaaaaaaa07'; insert into filtri (canale, campo, verso, valore) values ('UCaaaaaaaaaaaaaaaaaaaaaa', $1, $2, $3);
+  perform controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa'); return (select not tolto from video where id = 'aaaaaaaaa07'); end $$;
+select pg_temp.ok('titolo contiene', pg_temp.entra('titolo', 'si', 'altro, TITÒLO') and not pg_temp.entra('titolo', 'si', 'altro'));
+select pg_temp.ok('titolo non contiene', not pg_temp.entra('titolo', 'no', 'titol') and pg_temp.entra('titolo', 'no', 'tit') and pg_temp.entra('titolo', 'no', 'itolo'));
+select pg_temp.ok('regola ancora vuota: entra', pg_temp.entra('titolo', 'si', ' , ') and pg_temp.entra('durata', 'piu', ''));
+select pg_temp.ok('durata', pg_temp.entra('durata', 'piu', '62') and not pg_temp.entra('durata', 'piu', '63') and not pg_temp.entra('durata', 'meno', '60') and pg_temp.entra('durata', 'meno', '90'));
+select pg_temp.ok('lingua e formato', pg_temp.entra('lingua', 'si', 'it') and not pg_temp.entra('lingua', 'si', 'en') and pg_temp.entra('formato', 'no', 'short') and not pg_temp.entra('formato', 'si', 'diretta'));
+select pg_temp.ok('chi resta fuori non si richiede ogni ora', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 0);
+delete from filtri; delete from video where id = 'aaaaaaaaa07'; update canali set quanti = 5, ogni = 'mese' where seguito;
+select pg_temp.ok('limite di video: oltre non entra', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 0);
+select pg_temp.ok('limite di video: resta segnato come tolto', (select tolto from video where id = 'aaaaaaaaa07'));
+delete from video where id = 'aaaaaaaaa07'; update canali set quanti = 6 where seguito;
+select pg_temp.ok('limite di video: entro il limite entra', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 1);
+update video set tolto = true where id = 'aaaaaaaaa07'; set role authenticated;
+select aggiungi_video('aaaaaaaaa07');
+select pg_temp.ok('un video tolto torna se lo aggiungi a mano', (select not tolto and origine = 'canale' from video where id = 'aaaaaaaaa07'));
+select pg_temp.ok('cerca subito per un interesse appena acceso', cerca_adesso() = 1);
+select pg_temp.ok('una ricerca per volta', (select count(*) = 1 from ricerche where tipo = 'consigli'));
+select pg_temp.ok('titoli dei canali non seguiti', titoli_adesso() = 1);
+select pg_temp.ok('titoli salvati, e chiesti una volta sola', (select titoli[1] like 'Titolo %' from canali where not seguito) and titoli_adesso() = 0);
+reset role;
 select giro_consigli();
 select pg_temp.ok('consigli: via canali seguiti e anteprime', (select string_agg(id, ',') = 'sssssssss01' from video where origine = 'consiglio'));
 select pg_temp.ok('solo interessi accesi, italiano e inglese', (select count(*) = 2 and count(distinct lingua) = 2 and min(tema) = 'economia' from ricerche where tipo = 'consigli'));

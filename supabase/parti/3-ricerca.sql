@@ -6,7 +6,7 @@ create extension if not exists pg_cron;
 
 alter table public.temi add column if not exists cerca_it text, add column if not exists cerca_en text;
 alter table public.ricerche add column if not exists lingua text;
-alter table public.canali add column if not exists problema text;
+alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
 
 -- Una domanda a YouTube. La chiave viaggia nell'intestazione, non nell'indirizzo.
@@ -75,18 +75,48 @@ begin
   return fatti;
 end $$;
 
--- I video nuovi di un canale. La prima volta entrano gli ultimi 5, poi solo quelli usciti da allora.
+-- Le regole di ingresso: quelle per tutti i canali e quelle del canale. Quello che YouTube non dice, come a volte la lingua, non tiene fuori nessuno.
+create or replace function public.parole_di(p text) returns text language sql immutable set search_path = '' as
+$$ select btrim(regexp_replace(translate(lower(p), 'àáâäèéêëìíîïòóôöùúûüçñ', 'aaaaeeeeiiiioooouuuucn'), '[^a-z0-9]+', ' ', 'g')) $$;
+
+create or replace function public.passa(p_video text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (
+    select 1 from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
+      -- Una parola corta (AI) vale solo intera, una lunga anche come inizio (stampa, stampante).
+      left join lateral (select count(*) n, coalesce(bool_or(strpos(' ' || public.parole_di(v.titolo) || ' ', ' ' || p || case when length(p) <= 3 then ' ' else '' end) > 0), false) si
+        from (select public.parole_di(x) p from unnest(string_to_array(f.valore, ',')) x) q where p <> '') t on f.campo = 'titolo'
+    where v.id = p_video and not coalesce(case
+      when f.campo = 'titolo' then t.n = 0 or t.si = (f.verso = 'si')
+      when f.campo = 'durata' then case when f.valore ~ '^[1-9][0-9]{0,3}$' then case f.verso when 'piu' then v.durata > f.valore::int * 60 else v.durata < f.valore::int * 60 end end
+      when f.campo = 'lingua' then (v.lingua = f.valore) = (f.verso = 'si')
+      else (v.formato = f.valore) = (f.verso = 'si') end, true))
+$$;
+
+-- I video nuovi di un canale. La prima volta entrano gli ultimi 5 che passano le regole, poi solo quelli usciti da allora.
+-- Chi resta fuori si segna come tolto, così non lo si richiede ogni ora.
 create or replace function public.controlla_canale(p_canale text, p_primi boolean default false) returns int
 language plpgsql security definer set search_path = '' as $$
-declare dati jsonb; nuovi text[];
+declare dati jsonb; nuovi text[]; v text; c public.canali; dentro int := 0; entrati int := 0;
 begin
-  dati := public.yt('playlistItems', jsonb_build_object('part', 'contentDetails', 'playlistId', 'UU' || substr(p_canale, 3), 'maxResults', case when p_primi then '5' else '15' end));
-  select array_agg(e #>> '{contentDetails,videoId}') into nuovi
-    from jsonb_array_elements(dati -> 'items') e, public.canali c
-    where c.id = p_canale and (p_primi or (e #>> '{contentDetails,videoPublishedAt}')::timestamptz > c.seguito_dal)
-      and not exists (select 1 from public.video v where v.id = e #>> '{contentDetails,videoId}' and v.origine <> 'consiglio');
+  select * into c from public.canali where id = p_canale;
+  dati := public.yt('playlistItems', jsonb_build_object('part', 'contentDetails', 'playlistId', 'UU' || substr(p_canale, 3), 'maxResults', case when p_primi then '25' else '15' end));
+  select array_agg(e #>> '{contentDetails,videoId}') into nuovi from jsonb_array_elements(dati -> 'items') e
+    where (p_primi or (e #>> '{contentDetails,videoPublishedAt}')::timestamptz > c.seguito_dal)
+      and not exists (select 1 from public.video x where x.id = e #>> '{contentDetails,videoId}' and x.origine <> 'consiglio');
   update public.canali set problema = case when jsonb_array_length(dati -> 'items') = 0 then 'vuoto' end where id = p_canale;
-  return case when nuovi is null then 0 else public.prendi_video(nuovi, 'canale') end;
+  if nuovi is null then return 0; end if;
+  if c.quanti > 0 then
+    select count(*) into dentro from public.video x, public.impostazioni i where x.canale = p_canale and x.origine = 'canale' and not x.tolto and not x.id = any (nuovi)
+      and x.entrato >= date_trunc(case c.ogni when 'giorno' then 'day' when 'mese' then 'month' else 'week' end, now() at time zone i.fuso) at time zone i.fuso;
+  end if;
+  perform public.prendi_video(nuovi, 'canale');
+  for v in select x.id from public.video x where x.id = any (nuovi) and not x.tolto order by case when p_primi then -1 else 1 end * extract(epoch from x.pubblicato) loop
+    if public.passa(v) and (case when p_primi then entrati < 5 else c.quanti = 0 or dentro + entrati < c.quanti end) then entrati := entrati + 1;
+    elsif p_primi then delete from public.video x where x.id = v and not exists (select 1 from public.visioni s where s.video = v) and not exists (select 1 from public.playlist_video p where p.video = v);
+    else update public.video set tolto = true where id = v; end if;
+  end loop;
+  return entrati;
 end $$;
 
 create or replace function public.errore_yt(p_testo text) returns void
@@ -158,6 +188,22 @@ begin
   return fatti;
 end $$;
 
+-- Gli ultimi titoli dei canali non seguiti: dicono di cosa parla il canale anche quando il video è ambiguo.
+create or replace function public.titoli_mancanti(p_quanti int default 20) returns int
+language plpgsql security definer set search_path = '' as $$
+declare c text; fatti int := 0; t text[];
+begin
+  for c in select k.id from public.canali k where not k.seguito and k.titoli is null
+      and exists (select 1 from public.video v where v.canale = k.id and v.origine <> 'canale' and v.temi is null) limit p_quanti loop
+    select array_agg(e #>> '{snippet,title}') into t from jsonb_array_elements(
+      public.yt('playlistItems', jsonb_build_object('part', 'snippet', 'playlistId', 'UU' || substr(c, 3), 'maxResults', '6')) -> 'items') e;
+    update public.canali set titoli = coalesce(t, '{}') where id = c;
+    fatti := fatti + 1;
+  end loop;
+  return fatti;
+exception when others then perform public.errore_yt(sqlerrm); return 0;
+end $$;
+
 -- ─── Quello che chiede la pagina ───
 create or replace function public.solo_io() returns void language plpgsql stable set search_path = '' as
 $$ begin if not public.e_mia() then raise exception 'Non è la tua Sala'; end if; end $$;
@@ -208,15 +254,32 @@ create or replace function public.aggiungi_video(p_id text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.solo_io();
-  return public.prendi_video(array[p_id], 'singolo') > 0;
+  if public.prendi_video(array[p_id], 'singolo') = 0 then return false; end if;
+  update public.video set tolto = false, archivio = null, entrato = now(), origine = case when origine = 'consiglio' then 'singolo' else origine end where id = p_id;   -- chiesto a mano: torna in cima
+  return true;
+end $$;
+
+-- La pagina la chiama quando si accende un interesse, per non aspettare il giro dell'ora dopo. Una ricerca per volta: Supabase ferma ciò che dura più di 8 secondi.
+create or replace function public.cerca_adesso() returns int
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.solo_io();
+  return public.giro_consigli(1);
+end $$;
+create or replace function public.titoli_adesso() returns int
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.solo_io();
+  return public.titoli_mancanti(10);
 end $$;
 
 revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
+  public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
-grant execute on function public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) to authenticated;
+grant execute on function public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
 
 select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
-select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli()');
+select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');
 select cron.schedule('sala-pulizia', '40 3 * * *', $$select public.pulisci(); delete from cron.job_run_details where end_time < now() - interval '7 days'$$);
 commit;

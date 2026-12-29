@@ -218,6 +218,16 @@ create or replace function public.oggi_sala() returns date
 language sql stable security definer set search_path = '' as
 $$ select (now() at time zone case when fuso_domani is not null and now() >= (fuso_domani_dal::timestamp at time zone fuso) then fuso_domani else fuso end)::date from public.impostazioni $$;
 
+alter table public.consigli add column if not exists giorno date not null default public.oggi_sala();   -- la lista di un giorno resta quella fino a domani
+create index if not exists consigli_giorno on public.consigli (giorno);
+
+-- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 2';
+
+-- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
+insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
+insert into public.regole (generale, oggi) values (true, '{"giorni": [{}, {}, {}, {}, {}, {}, {}]}') on conflict do nothing;
+
 -- Segna i secondi guardati. Risponde falso se si sta guardando altrove: allora qui ci si ferma.
 create or replace function public.segna(p_video text, p_regola uuid, p_secondi int, p_punto int, p_dispositivo uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -290,4 +300,5 @@ end $$;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cento(jsonb), public.oggi_sala(),
   public.segna(text, uuid, int, int, uuid), public.guarda_qui(uuid), public.salva_chiave_youtube(text) to authenticated;
+grant execute on function public.versione_sala() to anon, authenticated;
 commit;
