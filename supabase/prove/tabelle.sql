@@ -44,8 +44,9 @@ select pg_temp.rifiuta('la chiave non si rilegge', 'select * from vault.secrets'
 select pg_temp.rifiuta('la lista dei temi non si cambia', $$delete from public.temi$$);
 select pg_temp.rifiuta('la pulizia non si lancia dalla pagina', 'select public.pulisci()');
 insert into interessi (tema, stato) values ('economia', 'acceso');
-select pg_temp.ok('i pesi li decide la Sala, finché non si vuole fare a mano', (select peso = 'normale' from interessi) and (select pesi_automatici from impostazioni));
-update interessi set peso = 'molto'; update impostazioni set consigli_al_giorno = 8, consigli_canali = 3, consigli_in_tema = 'molto', consigli_accesi = false;
+select pg_temp.ok('il peso lo decide la Sala, finché non si sceglie', (select peso = 'automatico' and peso_dal is not null from interessi));
+update interessi set peso = 'molto', peso_dal = now();
+select pg_temp.ok('ogni interesse ha il suo peso', (select peso = 'molto' from interessi where tema = 'economia')); update impostazioni set consigli_al_giorno = 8, consigli_canali = 3, consigli_in_tema = 'molto', consigli_accesi = false;
 select pg_temp.ok('le impostazioni dei consigli si cambiano', (select consigli_al_giorno = 8 and not consigli_accesi from impostazioni));
 select pg_temp.rifiuta('più di 20 consigli al giorno', $$update public.impostazioni set consigli_al_giorno = 21$$);
 select pg_temp.rifiuta('più di 5 dallo stesso canale', $$update public.impostazioni set consigli_per_canale = 6$$);

@@ -200,7 +200,9 @@ begin
     from public.interessi i join public.temi t on t.id = i.tema cross join unnest(imp.lingue_consigli) l
       left join lateral (select max(quando) q from public.ricerche s where s.tema = t.id and s.lingua = l) u on true
     where i.stato = 'acceso' and t.cerca ? l and coalesce(u.q, '-infinity') < now() - interval '20 hours'
-    order by u.q nulls first, least((select count(*) from public.ricerche s where s.tema = t.id), (select count(*) from public.ricerche s where s.lingua = l)), random()
+    -- Prima ciò che non si è mai cercato, poi chi aspetta da più tempo: per un interesse che pesa il doppio, l'attesa conta il doppio.
+    order by u.q is not null, extract(epoch from now() - u.q) * case i.peso when 'molto' then 2 when 'poco' then 0.5 else 1 end desc,
+      least((select count(*) from public.ricerche s where s.tema = t.id), (select count(*) from public.ricerche s where s.lingua = l)), random()
     limit least(p_quante, 20 - (select count(*) from public.ricerche where tipo = 'consigli' and quando > now() - interval '24 hours'), 90 - public.ricerche_oggi())
   loop
     begin

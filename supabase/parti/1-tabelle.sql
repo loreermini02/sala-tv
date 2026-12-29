@@ -35,7 +35,8 @@ create table if not exists public.temi (
 create table if not exists public.interessi (
   tema text primary key references public.temi,
   stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
-  peso text not null default 'normale' check (peso in ('poco', 'normale', 'molto')),  -- conta solo con impostazioni.pesi_automatici spento
+  peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),   -- automatico: lo decide l'uso
+  peso_dal timestamptz not null default now(),   -- da quando si guarda se il peso scelto corrisponde a ciò che si guarda
   dal timestamptz not null default now()
 );
 
@@ -205,7 +206,6 @@ create table if not exists public.impostazioni (
   sottotitoli boolean not null default false,
   sottotitoli_lingua text not null default 'it',
   lingue_consigli text[] not null default '{it,en}',   -- vuoto: nessun consiglio
-  pesi_automatici boolean not null default true,       -- quanto pesa ogni interesse lo decide la Sala
   fuso text not null default 'Europe/Rome',
   fuso_domani text,
   fuso_domani_dal date,
@@ -214,15 +214,13 @@ create table if not exists public.impostazioni (
 );
 insert into public.impostazioni default values on conflict do nothing;
 
--- Per chi aveva le tabelle di prima: ogni numero dei consigli ha un massimo, e il peso automatico è un interruttore solo.
-alter table public.impostazioni add column if not exists pesi_automatici boolean not null default true, alter column consigli_canali set default 10,
+-- Per chi aveva le tabelle di prima: ogni numero dei consigli ha un massimo, e si ricorda da quando vale un peso.
+alter table public.impostazioni alter column consigli_canali set default 10,
   drop constraint if exists impostazioni_consigli_al_giorno_check, drop constraint if exists impostazioni_consigli_per_canale_check, drop constraint if exists impostazioni_consigli_canali_check;
 update public.impostazioni set consigli_al_giorno = least(consigli_al_giorno, 20), consigli_per_canale = least(coalesce(nullif(consigli_per_canale, 0), 5), 5), consigli_canali = least(coalesce(nullif(consigli_canali, 0), 10), 10);
 alter table public.impostazioni add constraint impostazioni_consigli_al_giorno_check check (consigli_al_giorno between 1 and 20),
   add constraint impostazioni_consigli_per_canale_check check (consigli_per_canale between 1 and 5), add constraint impostazioni_consigli_canali_check check (consigli_canali between 1 and 10);
-alter table public.interessi drop constraint if exists interessi_peso_check, alter column peso set default 'normale';
-update public.interessi set peso = 'normale' where peso = 'automatico';
-alter table public.interessi add constraint interessi_peso_check check (peso in ('poco', 'normale', 'molto'));
+alter table public.interessi add column if not exists peso_dal timestamptz not null default now();
 
 -- ─── Funzioni ───
 create or replace function public.oggi_sala() returns date

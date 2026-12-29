@@ -109,6 +109,10 @@ update interessi set stato = 'acceso'; update impostazioni set lingue_consigli =
 select pg_temp.ok('una lingua appena scelta passa davanti', (select count(*) = 1 and min(lingua) in ('es', 'it', 'en') from ricerche where tipo = 'consigli' and (tema = 'storia' or lingua = 'es')));
 update interessi set stato = 'spento' where tema = 'storia'; delete from ricerche where tema = 'storia'; update impostazioni set lingue_consigli = '{es}'; select giro_consigli();
 select pg_temp.ok('una lingua nuova si cerca con le sue parole, una sconosciuta no', (select count(*) = 3 and max(parole) filter (where lingua = 'es') = 'economía' from ricerche where tipo = 'consigli'));
+update impostazioni set lingue_consigli = '{it}'; update interessi set stato = 'acceso', peso = case tema when 'economia' then 'molto' else 'poco' end where tema in ('economia', 'storia');
+delete from ricerche where tema in ('economia', 'storia') and lingua = 'it'; insert into ricerche (tipo, tema, lingua, parole, trovati, quando) values ('consigli', 'economia', 'it', 'prima', 0, now() - interval '25 hours'), ('consigli', 'storia', 'it', 'prima', 0, now() - interval '40 hours'); select giro_consigli(1);
+select pg_temp.ok('chi pesa di più si cerca più spesso', (select string_agg(tema, ',') = 'economia' from ricerche where tipo = 'consigli' and lingua = 'it' and parole <> 'prima'));
+update interessi set stato = 'spento' where tema = 'storia'; delete from ricerche where tema = 'storia' or parole = 'prima';
 delete from ricerche where lingua = 'es'; update impostazioni set lingue_consigli = '{it,en}';
 update video set aggiornato = now() - interval '26 days' where id in ('aaaaaaaaa06', 'sssssssss01'); insert into video (id, canale, titolo, origine, aggiornato) values ('rimossooooo', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Sparito', 'canale', now() - interval '26 days');
 select giro_canali();
