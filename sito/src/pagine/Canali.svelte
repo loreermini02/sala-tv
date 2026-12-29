@@ -1,12 +1,14 @@
 <script>
   import { sala } from '../lib/sala.svelte.js';
-  import { rotta } from '../lib/rotta.svelte.js';
+  import { rotta, vai } from '../lib/rotta.svelte.js';
   import { piano, conta, LINGUE } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Interruttore from '../pezzi/Interruttore.svelte';
   import CercaCanale from '../pezzi/CercaCanale.svelte';
+  import Importa from '../pezzi/Importa.svelte';
+  import Importo from '../pezzi/Importo.svelte';
   import Regole from '../pezzi/Regole.svelte';
   let testo = $state(''), aperto = $state(rotta.id || null);
   let miei = $derived(sala.seguiti.filter((c) => piano(c.nome).includes(piano(testo.trim()))));
@@ -16,16 +18,18 @@
     : r.campo === 'lingua' ? (r.verso === 'si' ? 'solo in ' : 'non in ') + (LINGUE[r.valore] || r.valore) : (r.verso === 'si' ? 'solo ' : 'niente ') + PLURALE[r.valore];
   const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', ...sala.filtri.filter((f) => (f.canale || null) === id).map(detta)].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
 </script>
-<div class="pagina entra">
-  <h1>Canali</h1>
+{#if rotta.id === 'importa'}<div class="pagina entra"><a class="torna" href="#/canali"><Icona nome="sinistra" lato={18} />Canali</a><Importa fatto={() => vai('canali')} /></div>
+{:else}<div class="pagina entra">
+  <div class="capo"><h1>Canali</h1><a class="tasto" href="#/canali/importa">Importa da YouTube</a></div>
   <p>Qui ci sono i canali che segui. Decidi tu quali loro video entrano nella Sala.</p>
+  <Importo />
   <CercaCanale bind:testo />
   {#if sala.seguiti.length}
     {#if testo.trim() && miei.length}<h2>Li segui già</h2>{/if}
     {#if !testo.trim()}{@render voce(null, null)}{/if}
     {#each miei as c (c.id)}{@render voce(c.id, c)}{/each}
   {:else if !testo}<p class="nota">Non segui ancora nessun canale. Cercane uno qui sopra: entrano subito i suoi ultimi 5 video, poi i prossimi.</p>{/if}
-</div>
+</div>{/if}
 {#snippet voce(id, c)}
   <div class={['voce', { spento: c && !c.attivo }]}>
     <div class="riga">
@@ -41,6 +45,9 @@
 {/snippet}
 <style>
   .pagina { max-width: 824px; }
+  .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  .capo .tasto { color: inherit; text-decoration: none; }
+  .torna { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -16px 0 6px; text-decoration: none; }
   p { padding: 8px 0 20px; color: var(--tenue); }
   h2 { font-size: 20px; padding-bottom: 10px; }
   .voce { border-top: 1px solid var(--riga); padding: 6px 0; }

@@ -2,7 +2,7 @@
   // Il primo avvio: una cosa per schermata.
   import { sala } from '../lib/sala.svelte.js';
   import { prova } from '../lib/rete.js';
-  import { conta } from '../lib/testi.js';
+  import { conta, maiuscola } from '../lib/testi.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Copia from '../pezzi/Copia.svelte';
@@ -10,11 +10,17 @@
   import ChiaveYouTube from '../pezzi/ChiaveYouTube.svelte';
   import Interessi from '../pezzi/Interessi.svelte';
   import CercaCanale from '../pezzi/CercaCanale.svelte';
-  const PASSI = 6, SITO = location.origin + location.pathname;
-  let gia = $state(false), inviata = $state(false), errore = $state(''), provo = $state(false), cima = $state();
+  import Importa from '../pezzi/Importa.svelte';
+  import Importo from '../pezzi/Importo.svelte';
+  import Settimana from '../pezzi/Settimana.svelte';
+  import { tempo } from '../lib/tempo.svelte.js';
+  import { GIORNI, daSalvare } from '../lib/orari.js';
+  import { tipoDi } from '../lib/rete.js';
+  const PASSI = 7, SITO = location.origin + location.pathname;
+  let importa = $state(false), gia = $state(false), inviata = $state(false), errore = $state(''), provo = $state(false), cima = $state();
   let url = $state(sala.conf?.url || ''), chiave = $state(sala.conf?.chiave || '');
-  const vai = (n) => { sala.passo = n; errore = ''; inviata = false; };
-  $effect(() => { sala.passo; gia; inviata; cima?.scrollTo(0, 0); });
+  const vai = (n) => { sala.passo = n; errore = ''; inviata = importa = false; };
+  $effect(() => { sala.passo; gia; inviata; importa; cima?.scrollTo(0, 0); });
 
   async function controlla(e) {
     e.preventDefault(); errore = '';
@@ -31,6 +37,19 @@
     } catch (x) { errore = x.message === 'chiave' ? 'Supabase non accetta questa chiave. Copiala di nuovo dal pulsante Connect.' : 'Il progetto non risponde. Controlla l’indirizzo e, se è in pausa, riattivalo su supabase.com.'; }
     provo = false;
   }
+  // Quando si guarda: si parte da un'ora ogni sera tra le 21 e le 23. Se c'è già qualcosa di scelto, da quello.
+  let settimana = $state.raw(null), storto = $state(-1), generale = $derived(tempo.scelte.ora.find((r) => r.generale));
+  const limitata = (r) => r.giorni.some((g) => g.pausa || !g.tutto || g.conLimite);
+  $effect(() => { if (sala.passo === 5 && !settimana && generale?.id) settimana = limitata(generale) ? generale.giorni : generale.giorni.map((g) => ({ ...g, tutto: false, fasce: [[1260, 1380]], conLimite: true, limite: 60 })); });
+  async function orari(limiti) {
+    errore = '';
+    if (limiti && storto >= 0) { errore = maiuscola(GIORNI[storto]) + ' ha fasce che si sovrappongono. Correggile per continuare.'; return; }
+    if (!limiti && !limitata(generale)) return vai(6);
+    provo = true;
+    try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false })) }) }]); if (!limiti) settimana = null; vai(6); }
+    catch (x) { errore = tipoDi(x) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvarli. Riprova.'; if (tipoDi(x) === 'cambiata') tempo.sincronizza().catch(() => {}); }
+    provo = false;
+  }
   function apriSala() { localStorage.setItem('sala:avvio', 'fatto'); location.hash = '#/home'; sala.fase = 'dentro'; sala.lavora(); }
   const schema = async () => { const r = await fetch('supabase/installa.sql'); if (!r.ok) throw new Error('schema'); return r.text(); };
 </script>
@@ -43,10 +62,10 @@
 <div class="avvio" bind:this={cima}>
   <div class="testa"><div class="velo"><div class="colonna">
     {#if sala.passo === 1 && !gia}<div class="marchio">Sala</div>{/if}
-    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && sala.passo !== 5)}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else vai(sala.passo - 1); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : 'Passo ' + sala.passo + ' di ' + PASSI}</span></div>
+    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && sala.passo !== 5)}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else if (importa) importa = false; else vai(sala.passo - 1); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : 'Passo ' + sala.passo + ' di ' + PASSI}</span></div>
     {#if !gia}<div class="tacche" aria-hidden="true">{#each { length: PASSI } as _, i (i)}<span class={{ si: i < sala.passo }}></span>{/each}</div>{/if}
   </div></div></div>
-  {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0)}
+  {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0) + (importa ? 40 : 0)}
   <div class="colonna corpo entra">
     {#if gia}
       <h1>Ritrova la tua Sala</h1><p>Canali, interessi e video visti sono già nel tuo Supabase. Bastano i dati che hai usato la prima volta.</p>
@@ -58,7 +77,7 @@
     {:else if sala.passo === 2}
       <h1>Collega Supabase</h1><p>È il posto dove la Sala tiene i tuoi dati.</p>
       <form novalidate onsubmit={controlla}>
-        <ol>
+        <ol class="passi">
           <li><div><h3>Crea un progetto</h3><div>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>. È gratis.</div></div></li>
           <li><div><h3>Crea le tabelle</h3><div>Copia lo schema, incollalo nell’SQL Editor del progetto e avvialo.</div><Copia testo="Copia lo schema" fatto="Schema copiato" prendi={schema} /></div></li>
           <li><div><h3>Scrivi l’indirizzo della Sala</h3><div>In Authentication, URL Configuration, incollalo in Site URL. Serve per tornare qui dall’email di accesso.</div><Copia testo="Copia {SITO.replace(/^https?:\/\//, '')}" fatto="Indirizzo copiato" prendi={() => SITO} /></div></li>
@@ -72,20 +91,27 @@
       <EntraEmail bind:inviata />
     {:else if sala.passo === 4}
       <h1>Collega YouTube</h1><p>Con una chiave tua la Sala cerca i canali e sa quanto durano i video. È gratis e si fa una volta sola, con il tuo account Google.</p>
-      <ol>
+      <ol class="passi">
         <li><div><h3>Crea un progetto</h3><div>Su <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>.</div></div></li>
         <li><div><h3>Attiva YouTube</h3><div>In API e servizi, Libreria, cerca «YouTube Data API v3» e attivala.</div></div></li>
         <li><div><h3>Crea la chiave</h3><div>In Credenziali crea una chiave API e limitala a YouTube Data API v3. Poi incollala qui.</div><div class="campi"><ChiaveYouTube largo testo="Controlla e continua" fatto={() => vai(5)} /></div></div></li>
       </ol>
     {:else if sala.passo === 5}
+      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. Li cambi quando vuoi, in Regole.</p>
+      {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />{/if}
+      <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
+    {:else if sala.passo === 6}
       <h1>Che cosa ti interessa?</h1><p>Decide quali video nuovi ti propone «Per te» in Home. Puoi cambiare idea quando vuoi, in Impostazioni.</p>
       <Interessi />
-      <div class="piede fermo">{#if sala.accesi.length}<button class="tasto forte largo" onclick={() => vai(6)}>Continua con {conta(sala.accesi.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={() => vai(6)}>Lo faccio dopo</button>{/if}</div>
+      <div class="piede fermo">{#if sala.accesi.length}<button class="tasto forte largo" onclick={() => vai(7)}>Continua con {conta(sala.accesi.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={() => vai(7)}>Lo faccio dopo</button>{/if}</div>
+    {:else if importa}<Importa fatto={() => { importa = false; }} />
     {:else}
       <h1>Scegli i primi canali</h1><p>Cercali per nome o incolla il link. Se ne aggiungono altri quando vuoi, in Canali.</p>
+      <Importo />
+      {#if !sala.importo}<div class="riquadro offri"><strong>Segui già dei canali su YouTube?</strong><div>Scarichi l’elenco da Google e scegli quali tenere, tutti in una volta.</div><button class="tasto bianco" onclick={() => { importa = true; }}>Importa da YouTube</button></div>{/if}
       <CercaCanale />
       {#if sala.seguiti.length}<h2>Canali scelti</h2>{#each sala.seguiti as c (c.id)}<div class="scelto"><Logo {c} /><strong>{c.nome}</strong><button class="tondo" aria-label="Togli {c.nome}" onclick={() => sala.canale(c.id, { seguito: false })}><Icona nome="via" lato={18} /></button></div>{/each}{/if}
-      <div class="piede fermo">{#if sala.seguiti.length}<button class="tasto forte largo" onclick={apriSala}>Apri la Sala con {conta(sala.seguiti.length, 'canale', 'canali')}</button>{:else}<button class="link" onclick={apriSala}>Lo faccio dopo</button>{/if}</div>
+      <div class="piede fermo">{#if sala.seguiti.length}<button class="tasto forte largo" disabled={sala.importo?.va} onclick={apriSala}>Apri la Sala con {conta(sala.seguiti.length, 'canale', 'canali')}</button>{:else}<button class="link" onclick={apriSala}>Lo faccio dopo</button>{/if}</div>
     {/if}
   </div>
   {/key}
@@ -107,16 +133,14 @@
   .due { display: flex; flex-direction: column; gap: 12px; }
   .campi { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
   .nota { padding-top: 8px; }
-  ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 22px; counter-reset: n; }
-  li { display: flex; gap: 14px; counter-increment: n; }
-  li::before { content: counter(n); flex: none; width: 30px; height: 30px; border-radius: 15px; background: var(--prugna); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
-  li > div { flex: 1; min-width: 0; color: var(--tenue); }
-  li h3 { font-size: 19px; line-height: 30px; color: var(--testo); }
   li :global(.tasto) { margin-top: 8px; color: var(--testo); }
   .errore { margin-top: 18px; }
+  .fermo .errore { margin: 0; align-self: stretch; }
   form > .tasto { margin-top: 20px; }
+  .offri { margin-bottom: 18px; }
+  .offri .tasto { margin-top: 10px; background: #fff; }
   .piede { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 24px; }
-  .fermo { position: sticky; bottom: 0; background: var(--fondo); padding: 14px 0 20px; }
+  .fermo { position: sticky; bottom: 0; z-index: 2; background: var(--fondo); padding: 14px 0 20px; }
   h2 { font-size: 20px; padding-bottom: 10px; }
   .scelto { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--riga); padding: 8px 0; }
   .scelto strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
