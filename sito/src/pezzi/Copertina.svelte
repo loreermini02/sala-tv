@@ -2,7 +2,7 @@
   import { durata } from '../lib/testi.js';
   import { tempo } from '../lib/tempo.svelte.js';
   // grande: la copertina in alta definizione; se YouTube non ce l'ha si usa quella normale, che c'è sempre.
-  let { v, grande = false, subito = false } = $props();
+  let { v, grande = false, subito = false, soloFoto = false } = $props();
   let misura = $derived(grande ? 'hq720' : 'hqdefault'), rotta = $state(false), arrivata = $state(false);
   const no = () => { if (misura === 'hq720') misura = 'hqdefault'; else rotta = true; };
   // Quando manca, YouTube manda una figurina grigia larga 120.
@@ -13,9 +13,9 @@
 <span class="cop" style:background={v.tinta}>
   {#if rotta}<span class="nome">{v.nome}</span>
   {:else}<img class={{ arrivata }} src="https://i.ytimg.com/vi/{v.id}/{misura}.jpg" alt="" width="480" height="270" loading={subito ? 'eager' : 'lazy'} decoding="async" fetchpriority={subito ? 'high' : 'auto'} onload={si} onerror={no}>{/if}
-  {#if ferma}<span class="ferma">{ferma}</span>{/if}
+  {#if soloFoto}{:else}{#if ferma}<span class="ferma">{ferma}</span>{/if}
   {#if v.durata}<span class={['dur', { su: perc }]}>{durata(v.durata)}</span>{/if}
-  {#if perc}<span class="barra"><span style:width="{perc}%"></span></span>{/if}
+  {#if perc}<span class="barra"><span style:width="{perc}%"></span></span>{/if}{/if}
 </span>
 <style>
   .cop { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; }

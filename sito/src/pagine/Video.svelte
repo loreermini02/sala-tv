@@ -14,13 +14,16 @@
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
+  import Segnalibro from '../pezzi/Segnalibro.svelte';
   import Stato from '../pezzi/Stato.svelte';
-  let { id } = $props();
+  let { id, da = '' } = $props();
   const VELOCITA = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2], OGNI = 15;
   let trovato = $derived(sala.perId.get(id)), altro = $state.raw(null), cercato = $state(false);
   let v = $derived(trovato || altro), pronta = $derived(!!v);
   let dove = $state(), modo = $state('carica');   // carica, va, finito, fermo, altrove, rimosso, soloYoutube
   let punto = $state(0), vel = $state(1), va = $state(false), appenaVisto = $state(false), dettagli = $state.raw(null), attesa = $state(false);
+  // Aperto da una playlist: finito questo, si può passare al prossimo che non si è ancora visto. Da solo non parte niente.
+  let lista = $derived(da ? sala.playlist.find((p) => p.id === da) : null), dopo = $derived(lista ? sala.videoDi({ ids: lista.ids.slice(lista.ids.indexOf(id) + 1) }).find((x) => x.stato !== 'visto' && x.stato !== 'rotto') : null);
   let consiglio = $derived(sala.consigli.find((c) => c.video === id && c.esito !== 'non_interessa'));
   let capitoli = $derived(dettagli?.capitoli || []), parte = $derived(capitoli.findLastIndex((c) => c[0] <= punto + 0.5));
   let manca = $derived(v?.durata ? Math.max(0, (v.durata - punto) / vel) : null);
@@ -111,6 +114,7 @@
     if (e.key === ' ' || e.key === 'k') { e.preventDefault(); va ? p.pauseVideo() : p.playVideo(); }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); salta(Math.max(0, punto + (e.key === 'ArrowLeft' ? -10 : 10))); }
   }
+  const prossimo = () => vai('video/' + dopo.id + '/' + da);
   const togli = () => { sala.togli(v); indietro(); };
   const nonMiPiace = () => { sala.esito(id, 'non_interessa'); indietro(); };
   async function segui() { attesa = true; try { await sala.segui((await fai('trova_canale', { p_testo: v.canale })) || { id: v.canale, nome: v.nome, logo: v.logo }); sala.avverti('Ora segui ' + v.nome + '.'); } catch { sala.avverti('Non ci sono riuscita. Riprova tra poco.'); } attesa = false; }
@@ -126,18 +130,19 @@
       {#if nonPuo && !guasto}
         <div class="chiuso entra" role="status"><div class="velo"><div><strong>{motivo(c)}</strong><h2>{tempo.k.riapre(c).riapre}</h2></div><Extra {c} /></div></div>
       {:else if modo === 'finito'}
-        <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila"><button class="tasto forte" onclick={indietro}>Torna indietro</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
+        <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila">{#if dopo}<button class="tasto forte" onclick={prossimo}>Prossimo in playlist</button>{/if}<button class={['tasto', dopo ? 'scuro' : 'forte']} onclick={indietro}>Torna indietro</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
       {:else if !sala.internet && !va}
         <div class="fermo entra" role="status"><h2>Manca la connessione</h2><p>{punto > 20 ? 'Quando torna, riprendi da ' + minuto(punto) + '.' : 'Quando torna, puoi guardarlo.'}</p></div>
       {:else if FERMI[modo]}
         <div class="fermo entra" role="status"><h2>{FERMI[modo][0]}</h2><p>{FERMI[modo][1]}</p><div class="fila">
-          {#if modo === 'fermo'}<button class="tasto forte" onclick={() => avvia()}>Riprova</button>{:else if modo === 'altrove'}<button class="tasto forte" onclick={guardaQui}>Guarda qui</button>{:else if modo === 'manca'}<button class="tasto forte" onclick={() => vai('home')}>Vai alla Home</button>{:else}<button class="tasto forte" onclick={togli}>Togli dalla Sala</button>{/if}</div></div>
+          {#if modo === 'fermo'}<button class="tasto forte" onclick={() => avvia()}>Riprova</button>{:else if modo === 'altrove'}<button class="tasto forte" onclick={guardaQui}>Guarda qui</button>{:else if modo === 'manca'}<button class="tasto forte" onclick={() => vai('home')}>Vai alla Home</button>{:else}<button class="tasto forte" onclick={togli}>Togli dalla Sala</button>{#if dopo}<button class="tasto scuro" onclick={prossimo}>Prossimo in playlist</button>{/if}{/if}</div></div>
       {/if}
     </div>
     {#if v}
       <div class="comandi">
         <div class="vel" role="group" aria-label="Velocità"><button aria-label="Rallenta" disabled={vel <= .5} onclick={() => velocita(-1)}>−</button><button class="ora" aria-label="Velocità {vel}, torna normale" onclick={() => velocita(0)}>{String(vel).replace('.', ',')}×</button><button aria-label="Accelera" disabled={vel >= 2} onclick={() => velocita(1)}>+</button></div>
         <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
+        {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
       {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
       <div class="info">
@@ -152,6 +157,7 @@
           <div class="fatto"><span>Dura</span><strong>{durata(v.durata)}</strong></div>
           <div class="fatto"><span>Uscito</span><strong>{quando(v.pubblicato)}</strong></div>
           {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{lingua(v.lingua)}</strong></div>{/if}
+          <div class="fatto"><span>Playlist</span><strong>{sala.playlist.filter((p) => p.ids.includes(id)).map((p) => p.nome).join(', ') || 'Nessuna'}</strong></div>
           <div class="fatto"><span>Stato</span><Stato {v} lungo /></div>
           <div class="fatto temi"><span>Di cosa parla</span><div>{#each v.top.slice(0, 4).filter((t) => t[1] >= 3) as [t, q] (t)}<div class="tema"><span>{sala.temaDi.get(t)?.nome}</span><b>{q}%</b><i><i style:width="{q}%"></i></i></div>{:else}<strong>Lo sto ancora capendo</strong>{/each}{#if v.top.length}<small>{v.top[0][1] < 30 ? 'Nessun tema spicca. ' : ''}Calcolato dalla Sala, non da YouTube.</small>{/if}</div></div>
           <div class="fila azioni">
@@ -168,6 +174,7 @@
   section { min-height: 100%; background: #160811; color: #F7EAF3; padding-bottom: 56px; }
   .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 var(--lato); }
   .torna { display: flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 600; }
+  .segna { margin-left: auto; }
   .quanto { font-size: 14px; line-height: 1.3; text-align: right; }
   .quanto > span { display: block; }
   .quanto b { margin-left: 14px; font-weight: 600; white-space: nowrap; }

@@ -5,6 +5,7 @@
 </script>
 <script>
   import { sala } from '../lib/sala.svelte.js';
+  import Segnalibro from '../pezzi/Segnalibro.svelte';
   import { vai } from '../lib/rotta.svelte.js';
   import { piano, quando, ora, conta, minuto, videoDa } from '../lib/testi.js';
   import { tipoDi } from '../lib/rete.js';
@@ -40,7 +41,7 @@
     const id = videoDa(link);
     if (!id) { errore = 'Non sembra il link di un video di YouTube.'; return; }
     aspetto = true;
-    try { if (await sala.aggiungiVideo(id)) { aggiungi = false; link = ''; sala.avverti('Video aggiunto: è il primo in Home.'); } else errore = 'YouTube non lo trova: può essere privato, rimosso o non ancora uscito.'; }
+    try { if (await sala.aggiungiVideo(id)) { aggiungi = false; link = ''; const v = sala.perId.get(id); sala.avverti('Video aggiunto: è il primo in Home.', v && (() => { sala.foglio = v; }), 'Metti in una playlist'); } else errore = 'YouTube non lo trova: può essere privato, rimosso o non ancora uscito.'; }
     catch (x) { errore = { ytChiave: 'Google rifiuta la chiave di YouTube.', ytFinite: 'Le richieste a YouTube sono finite per oggi.' }[tipoDi(x)] || 'Non ci sono riuscita. Riprova tra poco.'; }
     aspetto = false;
   }
@@ -82,7 +83,7 @@
             <div class="capo"><h2>Per te</h2>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Consiglio precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Consiglio successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
             {#key t.id}<div class="entra grande">
               <a href="#/video/{t.id}" aria-label={t.titolo}><Copertina v={t} grande subito /></a>
-              <div class="accanto"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a>
+              <div class="accanto"><div class="nome-t"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a><Segnalibro v={t} /></div>
               <div class="chi"><a class="canale" href="#/canale/{t.canale}">{t.nome}</a>, {quando(t.pubblicato)}</div>
               <div class="fila sotto"><span class="tema" title="Percentuale calcolata dalla Sala">{t.perche}</span><button class="link" onclick={() => sala.esito(t.id, 'non_interessa')}>Non mi interessa</button></div></div>
             </div>{/key}
@@ -147,6 +148,8 @@
   .freccia:hover { background: #E7D7E1; }
   .quale { min-width: 48px; text-align: center; font-size: 15px; font-weight: 600; color: var(--tenue); }
   .grande > a { display: block; }
+  .nome-t { display: flex; align-items: flex-start; gap: 8px; }
+  .nome-t > a { flex: 1; min-width: 0; }
   .titolo { padding-top: 12px; font: 700 21px/1.22 var(--titoli); color: inherit; text-decoration: none; }
   .chi { padding-top: 6px; font-size: 15px; color: var(--tenue); }
   .canale { color: var(--testo); text-decoration: none; }

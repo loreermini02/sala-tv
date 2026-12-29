@@ -3,11 +3,13 @@ import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
 import { impara, scegli, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
 import { tempo } from './tempo.svelte.js';
+import { piuGiorni } from './orari.js';
+import { cittaDi, fusoQui, stessaOra } from './fusi.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
 const VERSIONE = 4;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
-const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'consigli', 'storico', 'rifiuti', 'oggi'];
+const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
 const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E' };
 
@@ -23,6 +25,7 @@ class Sala {
 
   imp = $state.raw({}); temi = $state.raw([]); interessi = $state.raw([]); canali = $state.raw([]); filtri = $state.raw([]);
   video = $state.raw([]); visioni = $state.raw({}); consigli = $state.raw([]); storico = $state.raw([]); rifiuti = $state.raw([]); oggi = $state.raw('');
+  playlist = $state.raw([]); foglio = $state.raw(null);   // playlist: { id, nome, ids }; foglio: il video da mettere in una playlist
   cerca = $state(0);                // ricerche di video nuovi in corso
   conti = $state({ fase: '', fatti: 0, tot: 0, scarico: 0 });   // il calcolo delle percentuali
 
@@ -142,18 +145,18 @@ class Sala {
   async aggiorna() {
     const tutti = async () => {
       let v = [], n;
-      do { n = await chiedi(tab('video').select(COLONNE + ',v:visioni(video)').eq('tolto', false).or('origine.neq.consiglio,v.not.is.null').order('entrato', { ascending: false }).order('id').range(v.length, v.length + 999)); v = v.concat(n); } while (n.length === 1000);
+      do { n = await chiedi(tab('video').select(COLONNE + ',v:visioni(video),p:playlist_video(video)').eq('tolto', false).or('origine.neq.consiglio,v.not.is.null,p.not.is.null').order('entrato', { ascending: false }).order('id').range(v.length, v.length + 999)); v = v.concat(n); } while (n.length === 1000);
       return v;
     };
     const da = new Date(Date.now() - 60 * 864e5).toISOString();
-    const [ver, imp, temi, interessi, canali, filtri, orario, video, visioni, consigli, rifiuti, storico] = await Promise.all([
+    const [ver, imp, temi, interessi, canali, filtri, orario, video, visioni, playlist, consigli, rifiuti, storico] = await Promise.all([
       fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo,descrizione').order('ordine')), chiedi(tab('interessi').select('*')),
-      chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)),
+      chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)), chiedi(tab('playlist').select('id,nome,v:playlist_video(video,posto)').order('creata')),
       chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)),
       chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
     if (ver < VERSIONE) throw Object.assign(new Error('tabelle'), { codice: 'PGRST202', stato: 404 });
     if (!imp.length) return false;
-    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), consigli: consigli.reverse(), rifiuti, oggi: orario.giorno, storico });
+    Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), playlist: playlist.map(({ v, ...p }) => ({ ...p, ids: v.sort((a, b) => a.posto - b.posto).map((x) => x.video) })), consigli: consigli.reverse(), rifiuti, oggi: orario.giorno, storico });
     tempo.ricevi(orario);
     // Un canale può stare in una regola anche se non lo si segue più.
     const altri = [...new Set(tempo.scelte.ora.flatMap((r) => r.canali))].filter((id) => !this.canaleDi.has(id));
@@ -198,7 +201,7 @@ class Sala {
   }
 
   // ─── Quello che si può fare ───
-  avverti(testo, annulla) { clearTimeout(this.tNota); this.nota = { testo, annulla }; this.tNota = setTimeout(() => { this.nota = null; }, annulla ? 8000 : 5000); }
+  avverti(testo, annulla, nome = 'Annulla') { clearTimeout(this.tNota); this.nota = { testo, annulla, nome }; this.tNota = setTimeout(() => { this.nota = null; }, annulla ? 8000 : 5000); }
   modifica(id, d) { this.video = this.video.map((v) => v.id === id ? { ...v, ...d } : v); this.consigli = this.consigli.map((c) => c.video === id && c.dati ? { ...c, dati: { ...c.dati, ...d } } : c); }
 
   interesse(tema, stato) {
@@ -209,6 +212,18 @@ class Sala {
     return this.salva(stato ? { t: 'interessi', a: 'upsert', su: 'tema', v: { tema, stato, dal } } : { t: 'interessi', a: 'delete', dove: { tema } });
   }
   impostazione(d) { this.imp = { ...this.imp, ...d }; return this.salva({ t: 'impostazioni', a: 'update', v: d, dove: { unico: true } }); }
+
+  // Il fuso delle regole cambia da domani. "fusoNuovo": quello scelto che aspetta mezzanotte.
+  fusoNuovo = $derived(this.imp.fuso_domani && this.imp.fuso_domani !== tempo.fuso && this.imp.fuso_domani_dal > tempo.giorno ? this.imp.fuso_domani : null);
+  cambiaFuso(f) {
+    const prima = { fuso: this.imp.fuso, fuso_domani: this.imp.fuso_domani, fuso_domani_dal: this.imp.fuso_domani_dal };
+    this.impostazione(f === tempo.fuso ? { fuso: f, fuso_domani: null, fuso_domani_dal: null } : { fuso: tempo.fuso, fuso_domani: f, fuso_domani_dal: piuGiorni(tempo.giorno, 1) });
+    if (f !== tempo.fuso) this.avverti('Da domani le regole seguono l’ora di ' + cittaDi(f) + '.', () => this.impostazione(prima));
+  }
+  fusoVisto = $state(localStorage.getItem('sala:fuso') || '');
+  // Il computer è su un'altra ora: si chiede una volta per ogni posto.
+  altrove = $derived.by(() => { const qui = fusoQui(); tempo.giorno; return this.fase === 'dentro' && tempo.scelte.ora.some((r) => r.giorni.some((g) => !g.tutto || g.conLimite || g.pausa)) && qui !== this.fusoVisto && !this.fusoNuovo && !stessaOra(qui, tempo.fuso) ? { qui, citta: cittaDi(qui), la: cittaDi(tempo.fuso) } : null; });
+  restaFuso() { this.fusoVisto = fusoQui(); localStorage.setItem('sala:fuso', this.fusoVisto); }
 
   pesa(tema, peso) {
     if (this.interessi.find((i) => i.tema === tema)?.peso === peso) return;
@@ -230,6 +245,23 @@ class Sala {
     try { await fai('segui_canale', { p_id: c.id }); await this.aggiorna(); this.lavora(); }
     catch (e) { this.canali = this.canali.filter((x) => x.id !== c.id); throw e; }
   }
+  // Le iscrizioni di YouTube, tre canali per volta. Se qualcosa si ferma, quelli che mancano si possono riprendere.
+  importo = $state.raw(null);
+  async importa(lista, prima) {
+    if (this.importo?.va) return;
+    const coda = [...lista], restano = []; let x = { va: true, fatti: 0, tot: lista.length, messi: prima?.messi || 0, spariti: prima?.spariti || [], restano, perche: '' };
+    const dillo = (d) => { this.importo = x = { ...x, ...d }; };
+    dillo({});
+    const giro = async () => {
+      for (let c; !x.perche && (c = coda.shift());) {
+        try { await fai('segui_canale', { p_id: c.id }); dillo({ messi: x.messi + 1, fatti: x.fatti + 1 }); }
+        catch (e) { if (/non trovato/i.test(e?.message)) dillo({ spariti: [...x.spariti, c.nome], fatti: x.fatti + 1 }); else { restano.push(c); dillo({ perche: x.perche || tipoDi(e) }); } }
+      }
+    };
+    await Promise.all([giro(), giro(), giro()]);
+    try { await this.aggiorna(); this.lavora(); } catch (e) { this.inciampa(e); }
+    dillo({ va: false, restano: [...restano, ...coda] });
+  }
   canale(id, d) { this.canali = this.canali.map((c) => c.id === id ? { ...c, ...d } : c); return this.salva({ t: 'canali', a: 'update', v: d, dove: { id } }); }
   nonSeguire(c) {
     this.canale(c.id, { seguito: false });
@@ -237,6 +269,33 @@ class Sala {
   }
   filtro(f) { this.filtri = this.filtri.some((x) => x.id === f.id) ? this.filtri.map((x) => x.id === f.id ? f : x) : [...this.filtri, f]; return this.salva({ t: 'filtri', a: 'upsert', su: 'id', v: f }); }
   togliFiltro(id) { this.filtri = this.filtri.filter((x) => x.id !== id); return this.salva({ t: 'filtri', a: 'delete', dove: { id } }); }
+
+  // ─── Playlist ───
+  videoDi(p) { return p.ids.map((id) => this.perId.get(id)).filter(Boolean); }
+  nomeNo(nome, id) { return !nome.trim() ? 'Scrivi un nome.' : this.playlist.some((p) => p.id !== id && piano(p.nome) === piano(nome.trim())) ? 'Hai già una playlist con questo nome.' : ''; }
+  #playlist(id, d) { this.playlist = this.playlist.map((p) => p.id === id ? { ...p, ...d } : p); }
+  // Un consiglio messo in una playlist entra nella Sala.
+  #tieni(v) { if (!this.video.some((y) => y.id === v.id)) this.video = [this.consigli.find((y) => y.video === v.id)?.dati || v, ...this.video]; }
+  creaPlaylist(nome, video = [], id = crypto.randomUUID()) {
+    this.playlist = [...this.playlist, { id, nome: nome.trim(), ids: video.map((v) => v.id) }]; video.forEach((v) => this.#tieni(v));
+    this.salva({ t: 'playlist', a: 'upsert', su: 'id', v: { id, nome: nome.trim() } });
+    if (video.length) this.salva({ t: 'playlist_video', a: 'upsert', su: 'playlist,video', v: video.map((v, posto) => ({ playlist: id, video: v.id, posto })) });
+  }
+  rinominaPlaylist(id, nome) { this.#playlist(id, { nome }); this.salva({ t: 'playlist', a: 'update', v: { nome }, dove: { id } }); }
+  eliminaPlaylist(p) {
+    const video = this.videoDi(p); this.playlist = this.playlist.filter((x) => x.id !== p.id);
+    this.salva({ t: 'playlist', a: 'delete', dove: { id: p.id } });
+    this.avverti('«' + p.nome + '» eliminata.', () => this.creaPlaylist(p.nome, video, p.id));
+  }
+  #ordina(id, ids) { this.#playlist(id, { ids }); return this.salva({ t: 'playlist_video', a: 'upsert', su: 'playlist,video', v: ids.map((video, posto) => ({ playlist: id, video, posto })) }); }
+  inPlaylist(id, v, si) {
+    const p = this.playlist.find((x) => x.id === id);
+    if (si) { this.#tieni(v); return this.#ordina(id, [...p.ids, v.id]); }
+    this.#playlist(id, { ids: p.ids.filter((x) => x !== v.id) });
+    return this.salva({ t: 'playlist_video', a: 'delete', dove: { playlist: id, video: v.id } });
+  }
+  togliDa(p, v) { this.inPlaylist(p.id, v, false); this.avverti('Tolto da «' + p.nome + '».', () => this.#ordina(p.id, p.ids)); }
+  spostaIn(p, a, b) { return this.#ordina(p.id, p.ids.map((x) => x === a ? b : x === b ? a : x)); }
 
   segnaVisto(v, si) {
     const x = { punto: 0, guardati: 0, ...this.visioni[v.id], video: v.id, visto: si ? new Date().toISOString() : null, ultima: new Date().toISOString(), ...(si ? {} : { punto: 0 }) };

@@ -52,3 +52,15 @@ button:active{opacity:.75}
 .scegli:hover{background:var(--riquadro)}
 .scegli[aria-pressed=true]{background:var(--prugna3);box-shadow:none;color:#fff}
 .scegli.stretto{width:52px;padding:0;text-align:center}
+
+.opzione{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--riga);padding:10px 0;min-height:65px}
+.opzione strong,.opzione .nota{display:block;overflow-wrap:anywhere}
+.opzione strong{font-weight:600}
+.tendina{flex:none;max-width:52%;height:44px;border:1px solid var(--bordo);border-radius:10px;padding:0 10px;background:#fff;font-weight:600}
+.spunta{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:2px solid var(--bordo);border-radius:7px;background:#fff;color:#fff}
+.spunta.si{border-color:var(--prugna3);background:var(--prugna3)}
+.passi{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:22px;counter-reset:n}
+.passi li{display:flex;gap:14px;counter-increment:n}
+.passi li::before{content:counter(n);flex:none;width:30px;height:30px;border-radius:15px;background:var(--prugna);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.passi li>div{flex:1;min-width:0;color:var(--tenue)}
+.passi h3{font-size:19px;line-height:30px;color:var(--testo)}

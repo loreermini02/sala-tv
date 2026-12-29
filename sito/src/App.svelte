@@ -11,13 +11,15 @@
   import Elenco from './pagine/Elenco.svelte';
   import Impostazioni from './pagine/Impostazioni.svelte';
   import Regole from './pagine/Regole.svelte';
+  import Playlist from './pagine/Playlist.svelte';
+  import Foglio from './pezzi/Foglio.svelte';
   import TempoMenu from './pezzi/TempoMenu.svelte';
   import FineTempo from './pezzi/FineTempo.svelte';
   import Avviso from './pezzi/Avviso.svelte';
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
-  const VOCI = [['home', 'Home'], ['visti', 'Visti'], ['canali', 'Canali'], ['archivio', 'Archivio']];
+  const VOCI = [['home', 'Home'], ['visti', 'Visti'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['archivio', 'Archivio']];
   const RIGHE = {
     rete: ['Supabase non risponde.', 'Le modifiche restano su questo computer e si salvano da sole appena torna.'],
     nonSalvato: ['Non salvato.', 'Una modifica non è arrivata a Supabase. Riprova.'],
@@ -27,7 +29,7 @@
   };
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
-  $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') ? ultimo : 0); }; });
+  $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') || k.startsWith('playlist') ? ultimo : 0); }; });
   let ultimo = 0;
   $effect(() => { const v = rotta.pagina === 'video' && sala.perId.get(rotta.id); document.title = v ? v.titolo + ' · Sala' : 'Sala'; });
   let riga = $derived(sala.riga && RIGHE[sala.riga]);
@@ -46,12 +48,14 @@
     </nav>
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
+      {#if sala.altrove && !riga}<div class="riga" role="status"><span><strong>Questo computer è sull’ora di {sala.altrove.citta}.</strong> Le regole seguono ancora l’ora di {sala.altrove.la}.</span><button class="link" onclick={() => sala.cambiaFuso(sala.altrove.qui)}>Passa a {sala.altrove.citta} da domani</button><button class="link" onclick={() => sala.restaFuso()}>Resta così</button></div>{/if}
       <main class={{ scuro: rotta.pagina === 'video' }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
         {#if sala.fase === 'apre'}<div class="vuoti griglia" aria-label="La Sala si apre" role="status">{#each { length: 6 } as _, i (i)}<div><i></i><b></b></div>{/each}</div>
-        {:else if rotta.pagina === 'video'}{#key rotta.id}<Video id={rotta.id} />{/key}
+        {:else if rotta.pagina === 'video'}{#key rotta.id}<Video id={rotta.id} da={rotta.da} />{/key}
         {:else if rotta.pagina === 'canali'}<Canali />
         {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}
         {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
+        {:else if rotta.pagina === 'playlist'}{#key rotta.id}<Playlist id={rotta.id} />{/key}
         {:else if rotta.pagina === 'regole'}<Regole />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
@@ -59,10 +63,10 @@
       {#if sala.fase === 'dentro'}<FineTempo />{/if}
     </div>
   </div>
-  {#if sala.fase === 'dentro'}<Avviso />{/if}
+  {#if sala.fase === 'dentro'}<Avviso />{#if sala.foglio}<Foglio />{/if}{/if}
 {/if}
 {#if sala.nota}
-  <div class="nota-giu" role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { sala.nota.annulla(); sala.nota = null; }}>Annulla</button>{/if}</div>
+  <div class="nota-giu" role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { const f = sala.nota.annulla; sala.nota = null; f(); }}>{sala.nota.nome}</button>{/if}</div>
 {/if}
 
 <style>
