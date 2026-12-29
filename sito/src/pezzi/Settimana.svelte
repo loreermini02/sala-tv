@@ -8,13 +8,14 @@
   import { tempo } from '../lib/tempo.svelte.js';
   import EditorGiorno from './EditorGiorno.svelte';
   import Interruttore from './Interruttore.svelte';
-  let { giorni, cambia, colore = '#7E2C66', subito = false } = $props();
+  let { giorni, cambia, colore = '#7E2C66', subito = false, storto = $bindable(-1) } = $props();   // storto: il giorno da correggere
   let aperto = $state(-1), bozze = $state.raw({});
   const pezzi = (i) => unisci([...taglia(aperte(giorni[i])), ...(giorni[(i + 6) % 7].attivo ? oltre(aperte(giorni[(i + 6) % 7])) : [])]);
   function metti(i, d) {
     if (!subito) return cambia([i], d);
     const n = { ...giorni[i], ...bozze[i], ...d }, { [i]: _, ...resto } = bozze;
     if (doppie(n)) bozze = { ...resto, [i]: n }; else { bozze = resto; cambia([i], n); }
+    storto = Number(Object.keys(bozze)[0] ?? -1);
   }
   const COPIE = [['Lun-Ven', [0, 1, 2, 3, 4]], ['Sab e Dom', [5, 6]], ['Tutti', [0, 1, 2, 3, 4, 5, 6]]];
   const copie = (i) => COPIE.map(([n, ii]) => [n, ii.filter((k) => giorni[k].attivo)]).filter(([, ii]) => ii.some((k) => k !== i));
