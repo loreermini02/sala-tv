@@ -1,0 +1,91 @@
+\set ON_ERROR_STOP 1
+create role anon; create role authenticated; create role service_role bypassrls;
+create schema auth; create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('sala.chi', true), '')::uuid $$;
+grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
+create schema vault; create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text);
+create view vault.decrypted_secrets as select *, secret decrypted_secret from vault.secrets;
+create function vault.create_secret(s text, n text) returns uuid language sql as $$ insert into vault.secrets (name, secret) values (n, s) returning id $$;
+create function vault.update_secret(i uuid, s text) returns void language sql as $$ update vault.secrets set secret = s where id = i $$;
+create schema cron; create table cron.job (jobname text primary key, schedule text, command text); create table cron.job_run_details (end_time timestamptz);
+create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job values (n, s, c) on conflict (jobname) do update set command = excluded.command returning 1::bigint $$;
+create schema extensions;
+create type extensions.http_header as (field varchar, value varchar);
+create type extensions.http_request as (method varchar, uri varchar, headers extensions.http_header[], content_type varchar, content varchar);
+create type extensions.http_response as (status int, content_type varchar, headers extensions.http_header[], content varchar);
+create function extensions.http_header(f varchar, v varchar) returns extensions.http_header language sql as $$ select f, v $$;
+create function extensions.http_set_curlopt(varchar, varchar) returns boolean language sql as 'select true';
+create function extensions.urlencode(d jsonb) returns text language sql as $$ select string_agg(key || '=' || value, '&') from jsonb_each_text(d) $$;
+create table public.finto (modo text); insert into public.finto values ('ok');
+-- YouTube finto: canale A pubblica a01..a07; la ricerca trova s1..s3, uno di un canale seguito e un'anteprima.
+create function extensions.http(r extensions.http_request) returns extensions.http_response language plpgsql as $$
+declare u text := r.uri; m text := (select modo from public.finto); j jsonb; ids text[];
+begin
+  if (r.headers[1]).value <> 'chiave-finta' or u like '%chiave-finta%' then raise exception 'chiave non passata bene'; end if;
+  if m = 'finite' then return (403, '', null, '{"error":{"errors":[{"reason":"quotaExceeded"}]}}')::extensions.http_response; end if;
+  if m = 'rete' then raise exception 'timeout'; end if;
+  if u like '%/playlistItems?%' then
+    select jsonb_agg(jsonb_build_object('contentDetails', jsonb_build_object('videoId', 'aaaaaaaaa0' || n, 'videoPublishedAt', case when n = 7 and m = 'nuovo' then now() + interval '1 minute' else now() - (8 - n) * interval '1 day' end)) order by n desc) into j
+      from generate_series(case when m = 'nuovo' then 1 else 2 end, case when m = 'nuovo' then 7 else 6 end) n;
+  elsif u like '%/search?%type=channel%' or (u like '%/search?%' and u like '%channel&%' and u not like '%videoEmbeddable%') then j := '[{"id":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa"}}]';
+  elsif u like '%/search?%' then
+    j := '[{"id":{"videoId":"sssssssss01"},"snippet":{"channelId":"UCbbbbbbbbbbbbbbbbbbbbbb"}},{"id":{"videoId":"sssssssss02"},"snippet":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa"}},{"id":{"videoId":"sssssssss03"},"snippet":{"channelId":"UCbbbbbbbbbbbbbbbbbbbbbb"}}]';
+  elsif u like '%/channels?%' then j := case when u like '%nessuno%' then '[]' else '[{"id":"UCaaaaaaaaaaaaaaaaaaaaaa","snippet":{"title":"Canale A","customUrl":"@canalea","thumbnails":{"default":{"url":"https://yt3.ggpht.com/a"}}},"statistics":{"subscriberCount":"1200"}}]'::jsonb end;
+  else
+    ids := string_to_array(substring(u from '[?&]id=([^&]*)'), ',');
+    select jsonb_agg(jsonb_build_object('id', x, 'snippet', jsonb_build_object('channelId', case when x like 's%' then 'UCbbbbbbbbbbbbbbbbbbbbbb' else 'UCaaaaaaaaaaaaaaaaaaaaaa' end, 'channelTitle', 'Canale', 'title', 'Titolo ' || x, 'publishedAt', now(), 'defaultAudioLanguage', 'it-IT',
+      'liveBroadcastContent', case when x = 'sssssssss03' then 'upcoming' else 'none' end, 'description', E'Ciao\n0:00 Intro\n1:05 - Parte uno\n01:02:03 Fine'),
+      'contentDetails', jsonb_build_object('duration', case when x = 'aaaaaaaaa03' then 'PT58S' else 'PT1H2M3S' end), 'status', jsonb_build_object('embeddable', x <> 'aaaaaaaaa04'),
+      'player', jsonb_build_object('embedHeight', '720', 'embedWidth', case when x = 'aaaaaaaaa03' then '405' else '1280' end))) into j from unnest(ids) x where x <> 'rimossooooo';
+  end if;
+  return (200, 'application/json', null, jsonb_build_object('items', coalesce(j, '[]')))::extensions.http_response;
+end $$;
+\o /dev/null
+\i ../parti/1-tabelle.sql
+\i ../parti/2-temi.sql
+\i ricerca-locale.sql
+\i ../parti/4-parole.sql
+\i ricerca-locale.sql
+create function pg_temp.ok(n text, x boolean) returns void language plpgsql as $$ begin raise notice '%  %', case when x then 'ok    ' else 'ERRORE' end, n; end $$;
+create function pg_temp.rifiuta(n text, q text, come text default '') returns void language plpgsql as $$ begin execute q; raise notice 'ERRORE  %', n; exception when others then raise notice '%  % (%)', case when sqlerrm like '%' || come || '%' then 'ok    ' else 'ERRORE' end, n, left(sqlerrm, 60); end $$;
+\o /dev/null
+select pg_temp.ok('tutti i temi hanno parole da cercare', (select count(*) = 63 from temi where cerca_it <> '' and cerca_en <> ''));
+select pg_temp.ok('senza chiave i giri non fanno niente', giro_canali() = 0 and giro_consigli() = 0);
+set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001'; select prendi_sala();
+select pg_temp.rifiuta('senza chiave lo dice', $$select public.segui_canale('@canalea')$$, 'youtube: chiave');
+select salva_chiave_youtube('chiave-finta');
+select pg_temp.ok('trova un canale da un link', trova_canale('https://www.youtube.com/@canalea/videos') ->> 'nome' = 'Canale A');
+select pg_temp.ok('nome che non esiste', trova_canale('@nessuno') is null);
+select pg_temp.ok('testo a caso', trova_canale('ciao') is null);
+select pg_temp.ok('cerca canali per nome', jsonb_array_length(cerca_canali('canale')) = 1);
+select pg_temp.ok('seguendo un canale entrano gli ultimi 5', segui_canale('@canalea') = 5);
+select pg_temp.ok('Short riconosciuto', (select formato = 'short' from video where id = 'aaaaaaaaa03'));
+select pg_temp.ok('solo su YouTube riconosciuto', (select stato = 'solo_youtube' from video where id = 'aaaaaaaaa04'));
+select pg_temp.ok('durata e capitoli', (select durata = 3723 and lingua = 'it' and capitoli = '[[0, "Intro"], [65, "Parte uno"], [3723, "Fine"]]' from video where id = 'aaaaaaaaa06'));
+select pg_temp.rifiuta('la pagina non chiama YouTube da sola', $$select public.yt('videos', '{}')$$, 'permission denied');
+select pg_temp.ok('video singolo', aggiungi_video('zzzzzzzzzzz') and not aggiungi_video('rimossooooo'));
+insert into interessi (tema, stato) values ('economia', 'acceso'), ('storia', 'spento');
+reset role;
+select pg_temp.ok('niente di nuovo, niente entra', giro_canali() = 0);
+update finto set modo = 'nuovo';
+select giro_canali();
+select pg_temp.ok('entra solo il video uscito dopo', exists (select 1 from video where id = 'aaaaaaaaa07') and not exists (select 1 from video where id = 'aaaaaaaaa01'));
+select pg_temp.ok('ora dell''ultimo controllo', (select ultimo_controllo is not null and errore_youtube is null from impostazioni));
+select giro_consigli();
+select pg_temp.ok('consigli: via canali seguiti e anteprime', (select string_agg(id, ',') = 'sssssssss01' from video where origine = 'consiglio'));
+select pg_temp.ok('solo interessi accesi, italiano e inglese', (select count(*) = 2 and count(distinct lingua) = 2 and min(tema) = 'economia' from ricerche where tipo = 'consigli'));
+select pg_temp.ok('non ripete le stesse ricerche', giro_consigli() = 0 and (select count(*) = 2 from ricerche where tipo = 'consigli'));
+update video set aggiornato = now() - interval '26 days' where id in ('aaaaaaaaa06', 'sssssssss01'); insert into video (id, canale, titolo, origine, aggiornato) values ('rimossooooo', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Sparito', 'canale', now() - interval '26 days');
+select giro_canali();
+select pg_temp.ok('rinfresca i vecchi, segna i rimossi, non cambia origine', (select stato = 'rimosso' from video where id = 'rimossooooo') and (select origine = 'canale' and stato = 'ok' and aggiornato > now() - interval '1 day' from video where id = 'aaaaaaaaa06') and (select origine = 'consiglio' from video where id = 'sssssssss01'));
+update finto set modo = 'finite'; select giro_canali();
+select pg_temp.ok('ricerche finite: lo segna', (select errore_youtube = 'finite' from impostazioni));
+update finto set modo = 'rete'; select giro_canali();
+select pg_temp.ok('YouTube non risponde: lo segna', (select errore_youtube = 'rete' from impostazioni));
+update finto set modo = 'ok'; select giro_canali();
+select pg_temp.ok('torna a posto da solo', (select errore_youtube is null from impostazioni));
+insert into ricerche (tipo, parole) select 'canali', 'x' from generate_series(1, 98);
+set role authenticated;
+select pg_temp.rifiuta('non supera le 100 ricerche', $$select public.cerca_canali('x')$$, 'youtube: finite');
+set sala.chi = '00000000-0000-0000-0000-000000000002';
+select pg_temp.rifiuta('un altro non può usare la chiave', $$select public.trova_canale('@canalea')$$, 'Non è la tua Sala');
+reset role; select pg_temp.ok('tre lavori a orario', (select count(*) = 3 from cron.job));

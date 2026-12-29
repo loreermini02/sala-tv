@@ -1,0 +1,660 @@
+-- Sala TV: tabelle.
+-- Una Sala = un progetto Supabase = una persona. Si può rilanciare: non cancella nulla.
+begin;
+
+-- ─── Chi può entrare ───
+-- La prima persona che accede diventa la proprietaria; per chiunque altro le tabelle risultano vuote.
+create table if not exists public.proprietario (
+  unico boolean primary key default true check (unico),
+  id uuid not null,
+  dal timestamptz not null default now()
+);
+
+create or replace function public.e_mia() returns boolean
+language sql stable security definer set search_path = '' as
+$$ select exists (select 1 from public.proprietario where id = (select auth.uid())) $$;
+
+create or replace function public.prendi_sala() returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'Prima bisogna accedere'; end if;
+  insert into public.proprietario (id) values (auth.uid()) on conflict do nothing;
+  return public.e_mia();
+end $$;
+
+-- ─── Temi e interessi ───
+-- Lista fissa: la pagina la legge soltanto.
+create table if not exists public.temi (
+  id text primary key,
+  nome text not null unique,
+  gruppo text not null,
+  descrizione text not null,          -- le parole che il modello confronta con i video
+  ordine int not null
+);
+
+create table if not exists public.interessi (
+  tema text primary key references public.temi,
+  stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
+  peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),  -- automatico: decide l'algoritmo
+  dal timestamptz not null default now()
+);
+
+-- ─── Canali e video ───
+create table if not exists public.canali (
+  id text primary key check (id ~ '^UC[A-Za-z0-9_-]{22}$'),
+  nome text not null,
+  indirizzo text,
+  logo text,
+  iscritti bigint,
+  seguito boolean not null default false,   -- falso: canale di un video singolo o consigliato
+  attivo boolean not null default true,
+  quanti int not null default 0 check (quanti >= 0),   -- 0: nessun limite
+  ogni text not null default 'settimana' check (ogni in ('giorno', 'settimana', 'mese')),
+  seguito_dal timestamptz,
+  aggiornato timestamptz not null default now()
+);
+
+-- Regole di ingresso. canale vuoto: vale per tutti i canali.
+create table if not exists public.filtri (
+  id uuid primary key default gen_random_uuid(),
+  canale text references public.canali on delete cascade,
+  campo text not null check (campo in ('titolo', 'durata', 'lingua', 'formato')),
+  verso text not null,
+  valore text not null,
+  check ((campo = 'durata' and verso in ('piu', 'meno')) or (campo <> 'durata' and verso in ('si', 'no')))
+);
+
+-- Le percentuali di un video: numeri interi da 1 a 100 che sommano a 100.
+create or replace function public.somma_cento(t jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare somma numeric := 0; v jsonb;
+begin
+  if t is null then return true; end if;
+  if jsonb_typeof(t) <> 'object' then return false; end if;
+  for v in select value from jsonb_each(t) loop
+    if jsonb_typeof(v) <> 'number' or v::numeric < 1 or v::numeric <> trunc(v::numeric) then return false; end if;
+    somma := somma + v::numeric;
+  end loop;
+  return somma = 100;
+end $$;
+
+create table if not exists public.video (
+  id text primary key check (id ~ '^[A-Za-z0-9_-]{11}$'),
+  canale text not null references public.canali,
+  titolo text not null,
+  descrizione text not null default '',
+  durata int check (durata >= 0),            -- secondi
+  pubblicato timestamptz,
+  lingua text,
+  formato text not null default 'video' check (formato in ('video', 'short', 'diretta')),
+  capitoli jsonb not null default '[]',      -- [[secondo, titolo], ...]
+  stato text not null default 'ok' check (stato in ('ok', 'rimosso', 'solo_youtube')),
+  origine text not null check (origine in ('canale', 'singolo', 'consiglio')),
+  entrato timestamptz not null default now(),
+  archivio text check (archivio in ('archiviato', 'tenuto')),   -- scelta a mano; vuoto: decide la regola a tempo
+  tolto boolean not null default false,
+  temi jsonb check (public.somma_cento(temi)),   -- vuoto: ancora da valutare
+  impronta bytea check (octet_length(impronta) = 384),   -- come il modello "vede" il video
+  modello text,                              -- con quale modello, per rifare i conti se cambia
+  aggiornato timestamptz not null default now()
+);
+create index if not exists video_canale on public.video (canale, pubblicato desc);
+create index if not exists video_entrato on public.video (entrato desc);
+create index if not exists video_da_valutare on public.video (entrato) where temi is null;
+
+-- ─── Quello che guardi ───
+create table if not exists public.visioni (
+  video text primary key references public.video on delete cascade,
+  punto int not null default 0,              -- secondo a cui riprendere
+  guardati int not null default 0,           -- secondi davvero riprodotti
+  visto timestamptz,                         -- vuoto: non ancora visto
+  ultima timestamptz not null default now()
+);
+
+-- Secondi per giorno, regola e video: da qui i minuti usati oggi e, un domani, le statistiche.
+create table if not exists public.minuti (
+  giorno date not null,
+  regola uuid not null,                      -- senza legame: se la regola si elimina i minuti restano
+  video text not null,
+  secondi int not null default 0 check (secondi >= 0),
+  primary key (giorno, regola, video)
+);
+
+-- Un posto solo per volta: chi sta riproducendo adesso.
+create table if not exists public.in_onda (
+  unico boolean primary key default true check (unico),
+  dispositivo uuid not null,
+  battito timestamptz not null default now()
+);
+
+create table if not exists public.playlist (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null check (btrim(nome) <> ''),
+  creata timestamptz not null default now()
+);
+create table if not exists public.playlist_video (
+  playlist uuid references public.playlist on delete cascade,
+  video text references public.video on delete cascade,
+  posto int not null default 0,
+  primary key (playlist, video)
+);
+
+-- ─── Regole d'uso ───
+-- Una regola si salva tutta insieme: { canali, giorni: [7], eccezioni, attiva }.
+-- Ciò che allarga aspetta in "domani" fino alla data scritta accanto.
+create table if not exists public.regole (
+  id uuid primary key default gen_random_uuid(),
+  generale boolean not null default false,   -- "Tutti gli altri canali"
+  nome text not null default '',
+  colore int not null default 0,
+  oggi jsonb not null check (jsonb_typeof(oggi -> 'giorni') = 'array' and jsonb_array_length(oggi -> 'giorni') = 7),
+  domani jsonb,
+  domani_dal date,
+  versione int not null default 1,           -- per accorgersi se è cambiata altrove
+  check ((domani is null) = (domani_dal is null)),
+  check (generale or btrim(nome) <> '')
+);
+create unique index if not exists una_sola_generale on public.regole (generale) where generale;
+
+create table if not exists public.extra (
+  id uuid primary key default gen_random_uuid(),
+  giorno date not null,
+  regola uuid not null,
+  inizio timestamptz not null default now(),
+  fine timestamptz,                          -- vuoto: in corso
+  secondi int not null default 0,
+  video text[] not null default '{}'
+);
+create index if not exists extra_giorno on public.extra (giorno, regola);
+create unique index if not exists un_extra_per_volta on public.extra (regola) where fine is null;
+
+-- ─── Consigli ───
+create table if not exists public.consigli (
+  video text primary key references public.video on delete cascade,
+  tema text not null references public.temi, -- il perché
+  proposto timestamptz not null default now(),
+  esito text check (esito in ('aperto', 'non_interessa'))
+);
+-- Le ricerche fatte, per non superare le 100 al giorno e non ripetere le stesse.
+create table if not exists public.ricerche (
+  id bigint generated always as identity primary key,
+  tipo text not null check (tipo in ('consigli', 'canali')),
+  tema text references public.temi,
+  parole text not null,
+  quando timestamptz not null default now(),
+  trovati int
+);
+create index if not exists ricerche_quando on public.ricerche (quando);
+
+-- ─── Impostazioni: una riga sola ───
+create table if not exists public.impostazioni (
+  unico boolean primary key default true check (unico),
+  soglia_visto int not null default 95 check (soglia_visto between 50 and 100),
+  archivia_dopo int not null default 10 check (archivia_dopo >= 0),   -- giorni; 0: mai
+  consigli_accesi boolean not null default true,
+  consigli_al_giorno int not null default 5 check (consigli_al_giorno between 1 and 50),
+  consigli_per_canale int not null default 2 check (consigli_per_canale between 0 and 50),   -- al giorno; 0: nessun limite
+  consigli_canali int not null default 0 check (consigli_canali between 0 and 50),           -- canali diversi al giorno; 0: nessun limite
+  consigli_in_tema text not null default 'normale' check (consigli_in_tema in ('poco', 'normale', 'molto')),   -- la soglia di affinità
+  finisci_video boolean not null default true,
+  avviso_primo int not null default 15,
+  avviso_ogni int not null default 5,
+  avviso_per text not null default 'tutti' check (avviso_per in ('fascia', 'limite', 'tutti')),
+  avviso_ferma boolean not null default false,
+  avviso_suono boolean not null default false,
+  sottotitoli boolean not null default false,
+  sottotitoli_lingua text not null default 'it',
+  lingue_consigli text[] not null default '{it,en}',
+  fuso text not null default 'Europe/Rome',
+  fuso_domani text,
+  fuso_domani_dal date,
+  chiave_youtube_fine text,                  -- solo le ultime 4 lettere, da mostrare
+  ultimo_controllo timestamptz
+);
+insert into public.impostazioni default values on conflict do nothing;
+
+-- ─── Funzioni ───
+create or replace function public.oggi_sala() returns date
+language sql stable security definer set search_path = '' as
+$$ select (now() at time zone case when fuso_domani is not null and now() >= (fuso_domani_dal::timestamp at time zone fuso) then fuso_domani else fuso end)::date from public.impostazioni $$;
+
+-- Segna i secondi guardati. Risponde falso se si sta guardando altrove: allora qui ci si ferma.
+create or replace function public.segna(p_video text, p_regola uuid, p_secondi int, p_punto int, p_dispositivo uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare mio boolean;
+begin
+  if not public.e_mia() then raise exception 'Non è la tua Sala'; end if;
+  if p_secondi not between 0 and 3600 then raise exception 'Secondi non validi'; end if;
+  insert into public.in_onda as o (dispositivo) values (p_dispositivo)
+    on conflict (unico) do update set dispositivo = excluded.dispositivo, battito = now()
+    where o.dispositivo = excluded.dispositivo or o.battito < now() - interval '45 seconds'
+    returning true into mio;
+  if mio is null then return false; end if;
+  insert into public.minuti as m values (public.oggi_sala(), p_regola, p_video, p_secondi)
+    on conflict (giorno, regola, video) do update set secondi = m.secondi + excluded.secondi;
+  insert into public.visioni as v (video, punto, guardati, visto)
+    select x.id, p_punto, p_secondi, case when p_punto * 100 >= x.durata * i.soglia_visto then now() end
+    from public.video x, public.impostazioni i where x.id = p_video
+    on conflict (video) do update set punto = excluded.punto, guardati = v.guardati + excluded.guardati,
+      visto = coalesce(v.visto, excluded.visto), ultima = now();
+  return true;
+end $$;
+
+-- "Guarda qui": prende il posto dell'altro dispositivo.
+create or replace function public.guarda_qui(p_dispositivo uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.e_mia() then raise exception 'Non è la tua Sala'; end if;
+  insert into public.in_onda (dispositivo) values (p_dispositivo)
+    on conflict (unico) do update set dispositivo = excluded.dispositivo, battito = now();
+end $$;
+
+-- La chiave di YouTube va nella cassaforte di Supabase: la pagina la scrive e non la può rileggere.
+create or replace function public.salva_chiave_youtube(p_chiave text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare gia uuid;
+begin
+  if not public.e_mia() then raise exception 'Non è la tua Sala'; end if;
+  select id into gia from vault.secrets where name = 'sala_youtube';
+  if gia is null then perform vault.create_secret(p_chiave, 'sala_youtube');
+  else perform vault.update_secret(gia, p_chiave); end if;
+  update public.impostazioni set chiave_youtube_fine = right(p_chiave, 4) where unico;
+end $$;
+
+-- Pulizia: i consigli mai aperti se ne vanno dopo 30 giorni, le ricerche dopo 60.
+create or replace function public.pulisci() returns void
+language sql security definer set search_path = '' as $$
+  delete from public.video v where v.origine = 'consiglio' and v.entrato < now() - interval '30 days'
+    and not exists (select 1 from public.visioni where video = v.id)
+    and not exists (select 1 from public.playlist_video where video = v.id)
+    and not exists (select 1 from public.consigli c where c.video = v.id and c.esito is not null);
+  delete from public.ricerche where quando < now() - interval '60 days';
+$$;
+
+-- ─── Permessi: senza accesso non si legge niente, con l'accesso solo la proprietaria ───
+do $$
+declare t text;
+begin
+  foreach t in array array['proprietario','temi','interessi','canali','filtri','video','visioni','minuti','in_onda','playlist','playlist_video','regole','extra','consigli','ricerche','impostazioni'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+    if t in ('proprietario', 'temi', 'minuti', 'in_onda', 'ricerche') then
+      execute format('grant select on public.%I to authenticated', t);
+    elsif t = 'impostazioni' then execute 'grant select, update on public.impostazioni to authenticated';
+    else execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+    end if;
+    execute format('drop policy if exists solo_mia on public.%I', t);
+    execute format('create policy solo_mia on public.%I for all to authenticated using ((select public.e_mia())) with check ((select public.e_mia()))', t);
+  end loop;
+end $$;
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cento(jsonb), public.oggi_sala(),
+  public.segna(text, uuid, int, int, uuid), public.guarda_qui(uuid), public.salva_chiave_youtube(text) to authenticated;
+commit;
+-- I 63 temi della lista fissa.
+insert into public.temi (id, nome, gruppo, descrizione, ordine) values
+  ('ai', 'AI', 'Tecnologia', 'intelligenza artificiale, modelli linguistici, machine learning', 1),
+  ('programmazione', 'Programmazione', 'Tecnologia', 'programmazione, codice, sviluppo software', 2),
+  ('tecnologia', 'Tecnologia', 'Tecnologia', 'tecnologia, industria elettronica, chip e gadget', 3),
+  ('start-up', 'Start-up', 'Tecnologia', 'start-up, fondatori, creare un’azienda', 4),
+  ('stampa-3d', 'Stampa 3D', 'Tecnologia', 'stampa 3D, stampanti e filamenti', 5),
+  ('robotica', 'Robotica', 'Tecnologia', 'robot e robotica', 6),
+  ('sicurezza-informatica', 'Sicurezza informatica', 'Tecnologia', 'sicurezza informatica, hacker, malware', 7),
+  ('computer-e-smartphone', 'Computer e smartphone', 'Tecnologia', 'computer, smartphone, schede video, hardware', 8),
+  ('videogiochi', 'Videogiochi', 'Tecnologia', 'videogiochi, console, gaming', 9),
+  ('elettronica', 'Elettronica', 'Tecnologia', 'elettronica, circuiti, Arduino', 10),
+  ('scienza', 'Scienza', 'Scienza', 'scienza ed esperimenti scientifici', 11),
+  ('matematica', 'Matematica', 'Scienza', 'matematica, numeri, teoremi', 12),
+  ('fisica', 'Fisica', 'Scienza', 'fisica, meccanica quantistica, relatività', 13),
+  ('chimica', 'Chimica', 'Scienza', 'chimica, molecole, reazioni', 14),
+  ('biologia-e-animali', 'Biologia e animali', 'Scienza', 'biologia, animali, natura', 15),
+  ('spazio', 'Spazio', 'Scienza', 'spazio, astronomia, razzi, telescopi', 16),
+  ('medicina', 'Medicina', 'Scienza', 'medicina, salute, malattie, farmaci', 17),
+  ('psicologia', 'Psicologia', 'Scienza', 'psicologia, mente, comportamento', 18),
+  ('ambiente', 'Ambiente', 'Scienza', 'ambiente, clima, energia rinnovabile', 19),
+  ('ingegneria', 'Ingegneria', 'Scienza', 'ingegneria, come funzionano ponti, macchine e impianti', 20),
+  ('economia', 'Economia', 'Società', 'economia, mercati, inflazione, banche', 21),
+  ('finanza-personale', 'Finanza personale', 'Società', 'finanza personale, investimenti, ETF, risparmio, pensione', 22),
+  ('lavoro-e-carriera', 'Lavoro e carriera', 'Società', 'lavoro, carriera, colloqui, produttività', 23),
+  ('marketing', 'Marketing', 'Società', 'marketing, pubblicità, vendite', 24),
+  ('storia', 'Storia', 'Società', 'storia, guerre del passato, imperi', 25),
+  ('attualita', 'Attualità', 'Società', 'notizie e attualità del giorno', 26),
+  ('politica', 'Politica', 'Società', 'politica, governo, elezioni', 27),
+  ('geopolitica', 'Geopolitica', 'Società', 'geopolitica, relazioni internazionali, guerre in corso', 28),
+  ('diritto', 'Diritto', 'Società', 'diritto, leggi, tribunali, avvocati', 29),
+  ('cronaca-nera', 'Cronaca nera', 'Società', 'cronaca nera, delitti, true crime', 30),
+  ('filosofia', 'Filosofia', 'Società', 'filosofia e filosofi', 31),
+  ('religione-e-mitologia', 'Religione e mitologia', 'Società', 'religione, mitologia, spiritualità', 32),
+  ('studio-e-scuola', 'Studio e scuola', 'Società', 'studio, università, metodo di studio', 33),
+  ('famiglia', 'Famiglia', 'Società', 'genitori, figli, educazione', 34),
+  ('palestra', 'Palestra', 'Sport', 'palestra, muscoli, ipertrofia, allenamento con i pesi', 35),
+  ('corsa', 'Corsa', 'Sport', 'corsa, running, maratona', 36),
+  ('calcio', 'Calcio', 'Sport', 'calcio, Serie A, Champions League', 37),
+  ('fantacalcio', 'Fantacalcio', 'Sport', 'fantacalcio, asta, consigli di formazione', 38),
+  ('basket', 'Basket', 'Sport', 'basket, NBA', 39),
+  ('tennis', 'Tennis', 'Sport', 'tennis, tornei ATP e WTA', 40),
+  ('ciclismo', 'Ciclismo', 'Sport', 'ciclismo, bicicletta', 41),
+  ('formula-1', 'Formula 1', 'Sport', 'Formula 1, gran premio, piloti', 42),
+  ('motociclismo', 'Motociclismo', 'Sport', 'MotoGP, gare di moto', 43),
+  ('sport-da-combattimento', 'Sport da combattimento', 'Sport', 'boxe, arti marziali, MMA', 44),
+  ('montagna-e-sport-invernali', 'Montagna e sport invernali', 'Sport', 'montagna, escursioni, sci', 45),
+  ('cinema', 'Cinema', 'Cultura e tempo libero', 'cinema, film, registi', 46),
+  ('serie-tv-e-anime', 'Serie TV e anime', 'Cultura e tempo libero', 'serie TV, anime, fumetti', 47),
+  ('musica', 'Musica', 'Cultura e tempo libero', 'musica, canzoni, concerti', 48),
+  ('libri', 'Libri', 'Cultura e tempo libero', 'libri, letteratura, romanzi', 49),
+  ('arte', 'Arte', 'Cultura e tempo libero', 'arte, pittura, musei', 50),
+  ('design', 'Design', 'Cultura e tempo libero', 'design, grafica, oggetti', 51),
+  ('architettura-e-casa', 'Architettura e casa', 'Cultura e tempo libero', 'architettura, arredamento, casa', 52),
+  ('fotografia', 'Fotografia', 'Cultura e tempo libero', 'fotografia, macchine fotografiche', 53),
+  ('comicita', 'Comicità', 'Cultura e tempo libero', 'comicità, stand-up, sketch, intrattenimento', 54),
+  ('podcast-e-interviste', 'Podcast e interviste', 'Cultura e tempo libero', 'interviste e conversazioni con ospiti', 55),
+  ('cucina', 'Cucina', 'Cultura e tempo libero', 'cucina, ricette, cibo', 56),
+  ('alimentazione', 'Alimentazione', 'Cultura e tempo libero', 'alimentazione, nutrizione, dieta', 57),
+  ('viaggi', 'Viaggi', 'Cultura e tempo libero', 'viaggi, luoghi da visitare', 58),
+  ('auto-e-moto', 'Auto e moto', 'Cultura e tempo libero', 'automobili e motociclette', 59),
+  ('fai-da-te', 'Fai da te', 'Cultura e tempo libero', 'fai da te, falegnameria, costruire oggetti', 60),
+  ('moda-e-bellezza', 'Moda e bellezza', 'Cultura e tempo libero', 'moda, stile, trucco', 61),
+  ('scacchi-e-giochi-da-tavolo', 'Scacchi e giochi da tavolo', 'Cultura e tempo libero', 'scacchi, giochi da tavolo, carte', 62),
+  ('lingue', 'Lingue', 'Cultura e tempo libero', 'imparare le lingue straniere', 63)
+on conflict (id) do update set nome = excluded.nome, gruppo = excluded.gruppo, descrizione = excluded.descrizione, ordine = excluded.ordine;
+-- ─── Ricerca dei video in cloud ───
+-- Gira dentro il database: nessun server, nessun altro programma. Usa la chiave di YouTube di chi possiede la Sala.
+begin;
+create extension if not exists http with schema extensions;
+create extension if not exists pg_cron;
+
+alter table public.temi add column if not exists cerca_it text, add column if not exists cerca_en text;
+alter table public.ricerche add column if not exists lingua text;
+alter table public.canali add column if not exists problema text;
+alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
+
+-- Una domanda a YouTube. La chiave viaggia nell'intestazione, non nell'indirizzo.
+create or replace function public.yt(p_cosa text, p_dati jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare chiave text; stato int; testo text; motivo text;
+begin
+  select decrypted_secret into chiave from vault.decrypted_secrets where name = 'sala_youtube';
+  if chiave is null then raise exception 'youtube: chiave'; end if;
+  begin
+    perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '6000');
+    select r.status, r.content into stato, testo from extensions.http(('GET',
+      'https://www.googleapis.com/youtube/v3/' || p_cosa || '?' || extensions.urlencode(p_dati),
+      array[extensions.http_header('X-Goog-Api-Key', chiave)], null, null)::extensions.http_request) r;
+  exception when others then raise exception 'youtube: rete';
+  end;
+  if stato = 200 then return testo::jsonb; end if;
+  if stato = 404 then return '{"items": []}'; end if;
+  begin motivo := testo::jsonb #>> '{error,errors,0,reason}'; exception when others then motivo := null; end;
+  if motivo in ('quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded') or stato = 429 then raise exception 'youtube: finite'; end if;
+  if stato in (400, 401, 403) then raise exception 'youtube: chiave'; end if;
+  raise exception 'youtube: rete';
+end $$;
+
+-- I capitoli scritti dall'autore: almeno tre righe con un minuto, la prima a 0:00.
+create or replace function public.capitoli_di(p_testo text) returns jsonb
+language sql immutable set search_path = '' as $$
+  with r as (
+    select n, regexp_match(riga, '^\W*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\W+(.+)$') m
+    from regexp_split_to_table(p_testo, E'\r?\n') with ordinality x(riga, n)
+  ), c as (
+    select n, coalesce(m[1], '0')::int * 3600 + m[2]::int * 60 + m[3]::int s, btrim(m[4]) t from r where m is not null
+  )
+  select case when count(*) >= 3 and min(s) = 0 then jsonb_agg(jsonb_build_array(s, t) order by s, n) else '[]'::jsonb end from c
+$$;
+
+-- Legge i dettagli dei video e li salva. Dirette in corso e anteprime aspettano di essere finite.
+create or replace function public.prendi_video(p_id text[], p_origine text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare gruppo text[]; dati jsonb; fatti int := 0; n int; i int;
+begin
+  for i in 0..(coalesce(array_length(p_id, 1), 0) - 1) / 50 loop
+    gruppo := p_id[i * 50 + 1 : i * 50 + 50];
+    exit when coalesce(array_length(gruppo, 1), 0) = 0;
+    dati := public.yt('videos', jsonb_build_object('part', 'snippet,contentDetails,status,player,liveStreamingDetails', 'id', array_to_string(gruppo, ','), 'maxHeight', '720', 'maxResults', '50'));
+    create temp table if not exists arrivi (v jsonb) on commit drop;
+    truncate pg_temp.arrivi;
+    insert into pg_temp.arrivi select value from jsonb_array_elements(dati -> 'items') where coalesce(value #>> '{snippet,liveBroadcastContent}', 'none') = 'none';
+    insert into public.canali (id, nome) select distinct on (1) v #>> '{snippet,channelId}', v #>> '{snippet,channelTitle}' from pg_temp.arrivi
+      on conflict (id) do nothing;
+    insert into public.video as x (id, canale, titolo, descrizione, durata, pubblicato, lingua, formato, capitoli, stato, origine)
+      select v ->> 'id', v #>> '{snippet,channelId}', v #>> '{snippet,title}', coalesce(v #>> '{snippet,description}', ''), d, (v #>> '{snippet,publishedAt}')::timestamptz,
+        lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)),
+        case when v ? 'liveStreamingDetails' then 'diretta'
+          when d <= 180 and (v #>> '{player,embedHeight}')::numeric > (v #>> '{player,embedWidth}')::numeric then 'short' else 'video' end,
+        public.capitoli_di(coalesce(v #>> '{snippet,description}', '')),
+        case when v #>> '{status,embeddable}' = 'false' then 'solo_youtube' else 'ok' end, p_origine
+      from pg_temp.arrivi, lateral (select extract(epoch from (v #>> '{contentDetails,duration}')::interval)::int d) q
+      on conflict (id) do update set titolo = excluded.titolo, descrizione = excluded.descrizione, durata = excluded.durata, lingua = excluded.lingua,
+        formato = excluded.formato, capitoli = excluded.capitoli, stato = excluded.stato, aggiornato = now(),
+        temi = case when x.titolo = excluded.titolo then x.temi end,      -- titolo cambiato: da valutare di nuovo
+        origine = case when x.origine = 'consiglio' then excluded.origine else x.origine end,
+        entrato = case when x.origine = 'consiglio' and excluded.origine <> 'consiglio' then now() else x.entrato end;
+    get diagnostics n = row_count; fatti := fatti + n;
+  end loop;
+  return fatti;
+end $$;
+
+-- I video nuovi di un canale. La prima volta entrano gli ultimi 5, poi solo quelli usciti da allora.
+create or replace function public.controlla_canale(p_canale text, p_primi boolean default false) returns int
+language plpgsql security definer set search_path = '' as $$
+declare dati jsonb; nuovi text[];
+begin
+  dati := public.yt('playlistItems', jsonb_build_object('part', 'contentDetails', 'playlistId', 'UU' || substr(p_canale, 3), 'maxResults', case when p_primi then '5' else '15' end));
+  select array_agg(e #>> '{contentDetails,videoId}') into nuovi
+    from jsonb_array_elements(dati -> 'items') e, public.canali c
+    where c.id = p_canale and (p_primi or (e #>> '{contentDetails,videoPublishedAt}')::timestamptz > c.seguito_dal)
+      and not exists (select 1 from public.video v where v.id = e #>> '{contentDetails,videoId}' and v.origine <> 'consiglio');
+  update public.canali set problema = case when jsonb_array_length(dati -> 'items') = 0 then 'vuoto' end where id = p_canale;
+  return case when nuovi is null then 0 else public.prendi_video(nuovi, 'canale') end;
+end $$;
+
+create or replace function public.errore_yt(p_testo text) returns void
+language sql security definer set search_path = '' as
+$$ update public.impostazioni set errore_youtube = case when p_testo like 'youtube: %' then substr(p_testo, 10) when p_testo is not null then 'rete' end where unico $$;
+
+-- Ogni ora: canali seguiti, più i video salvati da rinfrescare (YouTube chiede di non tenere dati più vecchi di 30 giorni).
+create or replace function public.giro_canali() returns int
+language plpgsql security definer set search_path = '' as $$
+declare c text; fatti int := 0; vecchi text[]; guai int := 0;
+begin
+  if not exists (select 1 from vault.secrets where name = 'sala_youtube') then return 0; end if;
+  for c in select id from public.canali where seguito and attivo loop
+    begin fatti := fatti + public.controlla_canale(c);
+    exception when others then
+      perform public.errore_yt(sqlerrm);
+      guai := guai + 1;
+      if guai = 3 or sqlerrm in ('youtube: finite', 'youtube: chiave') then return fatti; end if;
+    end;
+  end loop;
+  if guai > 0 then return fatti; end if;   -- l'errore resta scritto finché un giro non va tutto bene
+  select array_agg(id) into vecchi from (select id from public.video where aggiornato < now() - interval '25 days' and stato <> 'rimosso' order by aggiornato limit 50) v;
+  begin
+    if vecchi is not null then
+      perform public.prendi_video(vecchi, 'consiglio');
+      update public.video set stato = 'rimosso', aggiornato = now() where id = any (vecchi) and aggiornato < now() - interval '25 days';
+    end if;
+    perform public.errore_yt(null);
+    update public.impostazioni set ultimo_controllo = now() where unico;
+  exception when others then perform public.errore_yt(sqlerrm);
+  end;
+  return fatti;
+end $$;
+
+-- Le ricerche fatte oggi, contate come le conta Google: il giorno cambia a mezzanotte della California.
+create or replace function public.ricerche_oggi() returns int
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int from public.ricerche where quando >= date_trunc('day', now() at time zone 'America/Los_Angeles') at time zone 'America/Los_Angeles'
+$$;
+
+-- Ogni ora fino a 4 ricerche, 20 al giorno: il resto delle 100 è per cercare i canali.
+-- Un tema acceso per volta, in una lingua per volta, cominciando da quello cercato meno di recente.
+create or replace function public.giro_consigli(p_quante int default 4) returns int
+language plpgsql security definer set search_path = '' as $$
+declare r record; dati jsonb; nuovi text[]; fatti int := 0; n int; imp public.impostazioni;
+begin
+  select * into imp from public.impostazioni;
+  if not imp.consigli_accesi or not exists (select 1 from vault.secrets where name = 'sala_youtube') then return 0; end if;
+  for r in
+    select t.id tema, l lingua, case l when 'it' then t.cerca_it else t.cerca_en end parole
+    from public.interessi i join public.temi t on t.id = i.tema cross join unnest(imp.lingue_consigli) l
+      left join lateral (select max(quando) q from public.ricerche s where s.tema = t.id and s.lingua = l) u on true
+    where i.stato = 'acceso' and l in ('it', 'en') and coalesce(u.q, '-infinity') < now() - interval '20 hours'
+    order by u.q nulls first, random()
+    limit least(p_quante, 20 - (select count(*) from public.ricerche where tipo = 'consigli' and quando > now() - interval '24 hours'), 90 - public.ricerche_oggi())
+  loop
+    begin
+      dati := public.yt('search', jsonb_build_object('part', 'snippet', 'type', 'video', 'q', r.parole, 'maxResults', '15', 'order', 'relevance', 'videoEmbeddable', 'true',
+        'relevanceLanguage', r.lingua, 'publishedAfter', to_char((now() - interval '7 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')));
+      select array_agg(distinct e #>> '{id,videoId}') into nuovi from jsonb_array_elements(dati -> 'items') e
+        where not exists (select 1 from public.video v where v.id = e #>> '{id,videoId}')
+          and not exists (select 1 from public.canali c where c.seguito and c.id = e #>> '{snippet,channelId}');
+      n := case when nuovi is null then 0 else public.prendi_video(nuovi, 'consiglio') end;
+      insert into public.ricerche (tipo, tema, lingua, parole, trovati) values ('consigli', r.tema, r.lingua, r.parole, n);
+      fatti := fatti + n;
+    exception when others then perform public.errore_yt(sqlerrm); return fatti;
+    end;
+  end loop;
+  return fatti;
+end $$;
+
+-- ─── Quello che chiede la pagina ───
+create or replace function public.solo_io() returns void language plpgsql stable set search_path = '' as
+$$ begin if not public.e_mia() then raise exception 'Non è la tua Sala'; end if; end $$;
+
+create or replace function public.canale_in_breve(p jsonb) returns jsonb language sql immutable set search_path = '' as $$
+  select jsonb_build_object('id', p ->> 'id', 'nome', p #>> '{snippet,title}', 'indirizzo', p #>> '{snippet,customUrl}',
+    'logo', p #>> '{snippet,thumbnails,default,url}', 'iscritti', (p #>> '{statistics,subscriberCount}')::bigint)
+$$;
+
+-- Da un link, da @nome o dall'identificativo. Vuoto: non porta a nessun canale. Non salva niente.
+create or replace function public.trova_canale(p_testo text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare uc text := substring(p_testo from 'UC[A-Za-z0-9_-]{22}'); nome text := substring(p_testo from '@[^/?#[:space:]]+');
+begin
+  perform public.solo_io();
+  if uc is null and nome is null then return null; end if;
+  return (select public.canale_in_breve(e) from jsonb_array_elements(coalesce(public.yt('channels', jsonb_build_object('part', 'snippet,statistics') ||
+    case when uc is not null then jsonb_build_object('id', uc) else jsonb_build_object('forHandle', nome) end) -> 'items', '[]')) e limit 1);
+end $$;
+
+create or replace function public.cerca_canali(p_parole text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare trovati text;
+begin
+  perform public.solo_io();
+  if public.ricerche_oggi() >= 98 then raise exception 'youtube: finite'; end if;
+  insert into public.ricerche (tipo, parole) values ('canali', p_parole);
+  select string_agg(e #>> '{id,channelId}', ',') into trovati from jsonb_array_elements(public.yt('search', jsonb_build_object('part', 'id', 'type', 'channel', 'q', p_parole, 'maxResults', '20')) -> 'items') e;
+  if trovati is null then return '[]'; end if;
+  return (select coalesce(jsonb_agg(public.canale_in_breve(e) order by (e #>> '{statistics,subscriberCount}')::bigint desc nulls last), '[]')
+    from jsonb_array_elements(public.yt('channels', jsonb_build_object('part', 'snippet,statistics', 'id', trovati, 'maxResults', '50')) -> 'items') e);
+end $$;
+
+create or replace function public.segui_canale(p_id text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare c jsonb := public.trova_canale(p_id);
+begin
+  if c is null then raise exception 'Canale non trovato'; end if;
+  insert into public.canali (id, nome, indirizzo, logo, iscritti, seguito, seguito_dal)
+    values (c ->> 'id', c ->> 'nome', c ->> 'indirizzo', c ->> 'logo', (c ->> 'iscritti')::bigint, true, now())
+    on conflict (id) do update set nome = excluded.nome, indirizzo = excluded.indirizzo, logo = excluded.logo, iscritti = excluded.iscritti,
+      seguito = true, attivo = true, seguito_dal = case when public.canali.seguito then public.canali.seguito_dal else now() end, aggiornato = now();
+  return public.controlla_canale(c ->> 'id', true);
+end $$;
+
+-- Un video singolo dal link. Falso: rimosso, privato o non ancora uscito.
+create or replace function public.aggiungi_video(p_id text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.solo_io();
+  return public.prendi_video(array[p_id], 'singolo') > 0;
+end $$;
+
+revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
+  public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
+  public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
+grant execute on function public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) to authenticated;
+
+select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
+select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli()');
+select cron.schedule('sala-pulizia', '40 3 * * *', $$select public.pulisci(); delete from cron.job_run_details where end_time < now() - interval '7 days'$$);
+commit;
+-- Con quali parole si cercano i video nuovi di ogni tema.
+update public.temi t set cerca_it = x.it, cerca_en = x.en from (values
+  ('ai', 'intelligenza artificiale', 'artificial intelligence'),
+  ('programmazione', 'programmazione software', 'programming software'),
+  ('tecnologia', 'tecnologia novità', 'technology explained'),
+  ('start-up', 'startup fondatori', 'startup founders'),
+  ('stampa-3d', 'stampa 3d', '3d printing'),
+  ('robotica', 'robotica robot', 'robotics'),
+  ('sicurezza-informatica', 'sicurezza informatica', 'cybersecurity'),
+  ('computer-e-smartphone', 'recensione computer smartphone', 'pc hardware review'),
+  ('videogiochi', 'videogiochi', 'video games analysis'),
+  ('elettronica', 'elettronica arduino', 'electronics project'),
+  ('scienza', 'scienza divulgazione', 'science explained'),
+  ('matematica', 'matematica', 'mathematics'),
+  ('fisica', 'fisica spiegata', 'physics explained'),
+  ('chimica', 'chimica spiegata', 'chemistry explained'),
+  ('biologia-e-animali', 'biologia animali natura', 'biology wildlife'),
+  ('spazio', 'astronomia spazio', 'space astronomy'),
+  ('medicina', 'medicina salute', 'medicine explained'),
+  ('psicologia', 'psicologia', 'psychology'),
+  ('ambiente', 'clima ambiente energia', 'climate energy'),
+  ('ingegneria', 'ingegneria come funziona', 'engineering explained'),
+  ('economia', 'economia', 'economics'),
+  ('finanza-personale', 'finanza personale investimenti', 'personal finance investing'),
+  ('lavoro-e-carriera', 'lavoro carriera consigli', 'career advice'),
+  ('marketing', 'marketing strategia', 'marketing strategy'),
+  ('storia', 'storia documentario', 'history documentary'),
+  ('attualita', 'notizie approfondimento', 'news analysis'),
+  ('politica', 'politica italiana', 'politics explained'),
+  ('geopolitica', 'geopolitica', 'geopolitics'),
+  ('diritto', 'diritto legge spiegata', 'law explained'),
+  ('cronaca-nera', 'cronaca nera casi', 'true crime'),
+  ('filosofia', 'filosofia', 'philosophy'),
+  ('religione-e-mitologia', 'mitologia religioni', 'mythology religion'),
+  ('studio-e-scuola', 'metodo di studio', 'study tips'),
+  ('famiglia', 'genitori figli educazione', 'parenting'),
+  ('palestra', 'palestra ipertrofia allenamento', 'hypertrophy training'),
+  ('corsa', 'corsa running allenamento', 'running training'),
+  ('calcio', 'calcio analisi tattica', 'football tactics'),
+  ('fantacalcio', 'fantacalcio consigli', 'fantasy serie a'),
+  ('basket', 'basket nba analisi', 'nba basketball analysis'),
+  ('tennis', 'tennis', 'tennis analysis'),
+  ('ciclismo', 'ciclismo', 'cycling'),
+  ('formula-1', 'formula 1 analisi', 'formula 1 analysis'),
+  ('motociclismo', 'motogp', 'motogp'),
+  ('sport-da-combattimento', 'boxe mma', 'boxing mma'),
+  ('montagna-e-sport-invernali', 'montagna escursioni sci', 'mountaineering skiing'),
+  ('cinema', 'cinema recensione film', 'film analysis'),
+  ('serie-tv-e-anime', 'serie tv anime recensione', 'tv series anime review'),
+  ('musica', 'musica analisi', 'music analysis'),
+  ('libri', 'libri consigli lettura', 'book review'),
+  ('arte', 'storia dell''arte', 'art history'),
+  ('design', 'design', 'design explained'),
+  ('architettura-e-casa', 'architettura casa', 'architecture'),
+  ('fotografia', 'fotografia', 'photography'),
+  ('comicita', 'stand up comedy italiana', 'stand up comedy'),
+  ('podcast-e-interviste', 'podcast intervista', 'long interview podcast'),
+  ('cucina', 'ricetta cucina', 'cooking recipe'),
+  ('alimentazione', 'alimentazione nutrizione', 'nutrition science'),
+  ('viaggi', 'viaggio documentario', 'travel documentary'),
+  ('auto-e-moto', 'prova auto', 'car review'),
+  ('fai-da-te', 'fai da te falegnameria', 'diy woodworking'),
+  ('moda-e-bellezza', 'moda stile', 'fashion style'),
+  ('scacchi-e-giochi-da-tavolo', 'scacchi giochi da tavolo', 'chess board games'),
+  ('lingue', 'imparare le lingue', 'language learning')
+) x(id, it, en) where x.id = t.id;
+-- Controlli finali: il risultato è la tabella che appare sotto.
+create or replace function pg_temp.prova(q text) returns text language plpgsql as $$
+declare r text;
+begin execute q into r; return r; exception when others then return 'errore: ' || left(sqlerrm, 120); end $$;
+select * from (values
+  (1, 'Temi (63)', pg_temp.prova('select count(*)::text from public.temi')),
+  (2, 'Tabelle della Sala protette (16 su 16)', pg_temp.prova($q$select count(*) filter (where c.relrowsecurity) || ' su ' || count(*) from pg_class c join pg_policy p on p.polrelid = c.oid where p.polname = 'solo_mia'$q$)),
+  (3, 'Chiave di YouTube nella cassaforte', pg_temp.prova($q$select case when exists (select 1 from vault.secrets where name = 'sala_youtube') then 'c''è' else 'manca' end$q$)),
+  (4, 'Risposta di YouTube con la tua chiave', pg_temp.prova($q$select 'canale letto: ' || (public.yt('channels', '{"part": "snippet", "forHandle": "@veritasium"}') #>> '{items,0,snippet,title}')$q$)),
+  (5, 'Ricerca di prova', pg_temp.prova($q$select jsonb_array_length(public.yt('search', '{"part": "id", "type": "video", "q": "matematica", "maxResults": "15"}') -> 'items') || ' video trovati'$q$)),
+  (6, 'Lavori a orario accesi (3)', pg_temp.prova($q$select count(*)::text from cron.job where jobname like 'sala-%' and active$q$)),
+  (7, 'Spazio usato', pg_temp.prova('select pg_size_pretty(pg_database_size(current_database()))'))
+) t(n, controllo, esito) order by n;
