@@ -149,6 +149,12 @@ select pg_temp.ok('di ogni video si tengono parole chiave e categoria', (select 
 update video set categoria = null, parole_chiave = null, temi = '{"economia": 100}', modello = 'vecchio' where id in ('sssssssss01', 'aaaaaaaaa04'); update video set categoria = null, stato = 'ok' where id = 'rimossooooo';
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('chiede quelle dei video entrati prima', dettagli_adesso() = 3 and dettagli_adesso() = 0);
+-- La cronologia: si chiede, non si salva
+create temp table prima as select (select count(*) from video) v, (select count(*) from canali) c;
+select pg_temp.ok('i dati dei video per l''analisi', (select jsonb_array_length(d) = 2 and d #>> '{0,titolo}' = 'Titolo zzzzzzzzz01' and d #>> '{1,formato}' = 'short' and (d #>> '{0,durata}')::int = 3723 and d #>> '{0,descrizione}' like 'Ciao%' and d #> '{0,parole_chiave}' is not null from dati_video('{zzzzzzzzz01,aaaaaaaaa03,rimossooooo,corto,"a&key=x,bbb"}') d));
+select pg_temp.ok('e quelli dei canali', (select d #>> '{0,nome}' = 'Canale A' and d #>> '{0,logo}' like 'https://%' from dati_canali('{UCaaaaaaaaaaaaaaaaaaaaaa,non-un-canale}') d));
+select pg_temp.ok('nessuno da chiedere', dati_video('{}') = '[]' and dati_canali('{x}') = '[]');
+select pg_temp.ok('non si salva niente', (select v = (select count(*) from video) and c = (select count(*) from canali) from prima));
 reset role; select pg_temp.ok('arrivano, i temi si rifanno e intanto restano quelli di prima, e l''origine non cambia', (select parole_chiave = '{economia,borsa}' and modello = '' and temi = '{"economia": 100}' and origine = 'consiglio' from video where id = 'sssssssss01') and (select origine <> 'consiglio' from video where id = 'aaaaaaaaa04'));
 select pg_temp.ok('un video che YouTube non dà più non si richiede ogni volta', (select categoria = 0 from video where id = 'rimossooooo'));
 insert into ricerche (tipo, parole) select 'canali', 'x' from generate_series(1, 98);
@@ -157,5 +163,6 @@ select pg_temp.rifiuta('non supera le 100 ricerche', $$select public.cerca_canal
 select pg_temp.rifiuta('nemmeno cercando video', $$select public.cerca_video('x')$$, 'youtube: finite');
 set sala.chi = '00000000-0000-0000-0000-000000000002';
 select pg_temp.rifiuta('un altro non può usare la chiave', $$select public.trova_canale('@canalea')$$, 'Non è la tua Sala');
+select pg_temp.rifiuta('né i dati per l''analisi', $$select public.dati_video('{zzzzzzzzz01}')$$, 'Non è la tua Sala'); select pg_temp.rifiuta('né quelli dei canali', $$select public.dati_canali('{UCaaaaaaaaaaaaaaaaaaaaaa}')$$, 'Non è la tua Sala');
 select pg_temp.rifiuta('e nemmeno chiedere i dettagli', $$select public.dettagli_adesso()$$, 'Non è la tua Sala');
 reset role; select pg_temp.ok('tre lavori a orario', (select count(*) = 3 from cron.job));

@@ -34,7 +34,8 @@ create table if not exists public.temi (
 
 create table if not exists public.interessi (
   tema text primary key references public.temi,
-  stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
+  stato text not null check (stato in ('acceso', 'spento', 'rifiutato', 'rimosso')),  -- spento: niente suggeriti, ma il peso vale in Home. rifiutato: proposto dalla Sala, risposto no. rimosso: tolto da chi la usa
+  era text check (era in ('acceso', 'spento')),   -- com'era un interesse rimosso, per rimetterlo uguale
   peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),   -- automatico: lo decide l'uso
   peso_dal timestamptz not null default now(),   -- da quando si guarda se il peso scelto corrisponde a ciò che si guarda
   dal timestamptz not null default now()
@@ -225,7 +226,9 @@ alter table public.impostazioni alter column consigli_canali set default 10,
 update public.impostazioni set consigli_al_giorno = least(consigli_al_giorno, 20), consigli_per_canale = least(coalesce(nullif(consigli_per_canale, 0), 5), 5), consigli_canali = least(coalesce(nullif(consigli_canali, 0), 10), 10);
 alter table public.impostazioni add constraint impostazioni_consigli_al_giorno_check check (consigli_al_giorno between 1 and 20),
   add constraint impostazioni_consigli_per_canale_check check (consigli_per_canale between 1 and 5), add constraint impostazioni_consigli_canali_check check (consigli_canali between 1 and 10);
-alter table public.interessi add column if not exists peso_dal timestamptz not null default now();
+alter table public.interessi add column if not exists peso_dal timestamptz not null default now(), add column if not exists era text check (era in ('acceso', 'spento')),
+  drop constraint if exists interessi_stato_check;
+alter table public.interessi add constraint interessi_stato_check check (stato in ('acceso', 'spento', 'rifiutato', 'rimosso'));
 alter table public.visioni add column if not exists fermato timestamptz;   -- quando il tempo finito ha fermato il video: in quel caso non è stato lasciato a metà
 alter table public.impostazioni add column if not exists aperture date[] not null default '{}';   -- i giorni in cui si è aperta la Sala: un video ignorato in quei giorni scende nella Home
 alter table public.impostazioni add column if not exists avvisi_accesi boolean not null default true,
@@ -256,7 +259,7 @@ alter table public.consigli add column if not exists perche jsonb;   -- { simile
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 7';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 8';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
@@ -825,11 +828,35 @@ exception when others then
   raise;
 end $$;
 
-revoke execute on function public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
+-- Per l'analisi della cronologia: che cosa dice YouTube di questi video e di questi canali, 50 per volta. Non salva niente: la cronologia resta nel browser.
+-- Della descrizione solo le righe senza link e contatti, che non dicono di cosa parla.
+create or replace function public.dati_video(p_id text[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare chi text;
+begin
+  perform public.solo_io();
+  select string_agg(x, ',') into chi from unnest(p_id[1:50]) x where x ~ '^[A-Za-z0-9_-]{11}$';
+  if chi is null then return '[]'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', v ->> 'id', 'titolo', v #>> '{snippet,title}', 'canale', v #>> '{snippet,channelId}', 'nome', v #>> '{snippet,channelTitle}',
+      'descrizione', (select left(string_agg(r, E'\n' order by n), 700) from unnest(string_to_array(left(v #>> '{snippet,description}', 5000), E'\n')) with ordinality d(r, n) where r !~ 'http|@'),
+      'parole_chiave', coalesce(v #> '{snippet,tags}', '[]'), 'categoria', coalesce((v #>> '{snippet,categoryId}')::int, 0), 'durata', public.durata_di(v), 'formato', public.formato_di(v))), '[]')
+    from jsonb_array_elements(public.yt('videos', jsonb_build_object('part', 'snippet,contentDetails,player,liveStreamingDetails', 'id', chi, 'maxHeight', '720', 'maxResults', '50')) -> 'items') v);
+end $$;
+create or replace function public.dati_canali(p_id text[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare chi text;
+begin
+  perform public.solo_io();
+  select string_agg(x, ',') into chi from unnest(p_id[1:50]) x where x ~ '^UC[A-Za-z0-9_-]{22}$';
+  if chi is null then return '[]'; end if;
+  return (select coalesce(jsonb_agg(public.canale_in_breve(e)), '[]') from jsonb_array_elements(coalesce(public.yt('channels', jsonb_build_object('part', 'snippet,statistics', 'id', chi, 'maxResults', '50')) -> 'items', '[]')) e);
+end $$;
+
+revoke execute on function public.dati_video(text[]), public.dati_canali(text[]), public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
   public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
-grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso() to authenticated;
+grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(), public.dati_video(text[]), public.dati_canali(text[]) to authenticated;
 
 select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
 select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');

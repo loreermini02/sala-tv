@@ -34,7 +34,8 @@ create table if not exists public.temi (
 
 create table if not exists public.interessi (
   tema text primary key references public.temi,
-  stato text not null check (stato in ('acceso', 'spento', 'rifiutato')),  -- rifiutato: proposto dalla Sala, risposto no
+  stato text not null check (stato in ('acceso', 'spento', 'rifiutato', 'rimosso')),  -- spento: niente suggeriti, ma il peso vale in Home. rifiutato: proposto dalla Sala, risposto no. rimosso: tolto da chi la usa
+  era text check (era in ('acceso', 'spento')),   -- com'era un interesse rimosso, per rimetterlo uguale
   peso text not null default 'automatico' check (peso in ('automatico', 'poco', 'normale', 'molto')),   -- automatico: lo decide l'uso
   peso_dal timestamptz not null default now(),   -- da quando si guarda se il peso scelto corrisponde a ciò che si guarda
   dal timestamptz not null default now()
@@ -225,7 +226,9 @@ alter table public.impostazioni alter column consigli_canali set default 10,
 update public.impostazioni set consigli_al_giorno = least(consigli_al_giorno, 20), consigli_per_canale = least(coalesce(nullif(consigli_per_canale, 0), 5), 5), consigli_canali = least(coalesce(nullif(consigli_canali, 0), 10), 10);
 alter table public.impostazioni add constraint impostazioni_consigli_al_giorno_check check (consigli_al_giorno between 1 and 20),
   add constraint impostazioni_consigli_per_canale_check check (consigli_per_canale between 1 and 5), add constraint impostazioni_consigli_canali_check check (consigli_canali between 1 and 10);
-alter table public.interessi add column if not exists peso_dal timestamptz not null default now();
+alter table public.interessi add column if not exists peso_dal timestamptz not null default now(), add column if not exists era text check (era in ('acceso', 'spento')),
+  drop constraint if exists interessi_stato_check;
+alter table public.interessi add constraint interessi_stato_check check (stato in ('acceso', 'spento', 'rifiutato', 'rimosso'));
 alter table public.visioni add column if not exists fermato timestamptz;   -- quando il tempo finito ha fermato il video: in quel caso non è stato lasciato a metà
 alter table public.impostazioni add column if not exists aperture date[] not null default '{}';   -- i giorni in cui si è aperta la Sala: un video ignorato in quei giorni scende nella Home
 alter table public.impostazioni add column if not exists avvisi_accesi boolean not null default true,
@@ -256,7 +259,7 @@ alter table public.consigli add column if not exists perche jsonb;   -- { simile
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 7';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 8';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
