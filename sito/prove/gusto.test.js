@@ -75,6 +75,21 @@ test('Home: prima ciò che si guarda in questo periodo, ma un video aggiunto a m
   const storia = casa(v({ entrato: oggi, temi: { storia: 90, ai: 10 } }), p), calcio = casa(v({ entrato: oggi, temi: { calcio: 100 } }), p), mio = casa(v({ entrato: oggi, origine: 'singolo', temi: { calcio: 100 } }), p);
   assert.ok(mio > storia && storia > calcio && calcio > 0); assert.ok(casa(v({ entrato: oggi, temi: null }), p) > 0);
 });
+const OGGI = '2026-12-30T08:00:00Z', con = (temi) => v({ entrato: OGGI, temi });
+const pesi = (a, b, s = []) => { const i = [{ tema: 'ai', peso: a }, { tema: 'storia', peso: b }]; return home(routine(s, new Map(), impara(i, s))); };
+test('Home: la scelta vince sull’abitudine', () => {
+  const p = pesi('molto', 'poco', tanti(30, { temi: { storia: 100 }, canale: 'k' }));
+  assert.ok(casa(con({ ai: 100 }), p) > 2 * casa(v({ entrato: OGGI, temi: { storia: 100 }, canale: 'k' }), p));   // Poco non sale perché lo si guarda spesso
+  const q = pesi('molto', 'automatico', tanti(30, { temi: { storia: 100 }, canale: 'k' }));
+  assert.ok(casa(con({ ai: 100 }), q) > casa(v({ entrato: OGGI, temi: { storia: 100 }, canale: 'k' }), q));   // Molto non scende perché lo si guarda poco
+  const r = pesi('automatico', 'poco', tanti(30, { temi: { storia: 100 } })); assert.ok(casa(con({ ai: 100 }), r) > casa(con({ storia: 100 }), r));
+});
+test('Home: tra temi di pari peso, e su Automatico, decide la routine', () => {
+  for (const peso of ['molto', 'normale', 'poco', 'automatico']) { const p = pesi(peso, peso, tanti(10, { temi: { storia: 100 } })); assert.ok(casa(con({ storia: 100 }), p) > casa(con({ ai: 100 }), p), peso); }
+});
+test('Home: un tema scelto da poco viene prima di uno mai scelto, a parità di uso', () => {
+  const p = home(G()); assert.ok(casa(con({ ai: 100 }), p) > casa(con({ calcio: 100 }), p)); assert.ok(casa(con({ calcio: 100 }), p) > 0);
+});
 test('canali cercati: nome uguale, poi chi comincia così, poi gli altri; in ogni gruppo dal più seguito', () => {
   const c = ['Il Post Podcast', 'Geopop Extra', 'geopop', 'Geo & Pop', 'Geopop Shorts', 'Altro'].map((nome) => ({ nome })).concat({ nome: 'Diverso', indirizzo: '@geopop' });
   assert.deepEqual(mettiInFila(c, 'GeoPop').map((x) => x.nome), ['geopop', 'Geo & Pop', 'Diverso', 'Geopop Extra', 'Geopop Shorts', 'Il Post Podcast', 'Altro']);

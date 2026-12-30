@@ -65,7 +65,8 @@ test('i posti senza video adatti vanno agli altri, mai fuori tema', () => {
 test('propone di cambiare un peso solo se la tendenza è chiara', () => {
   const s = (tema, n, giorni = 5) => Array.from({ length: n }, () => ({ temi: { [tema]: 90 }, forza: 1, giorni })), da = (g) => P.map((i) => ({ ...i, daGiorni: g })), otto = { ai: { quanti: 40, finiti: 0 }, economia: { quanti: 20, finiti: 4 }, cucina: { quanti: 10, finiti: 8 } };
   assert.equal(daCambiare(da(30), [...s('ai', 12), ...s('economia', 6), ...s('cucina', 3)], otto), null);   // come previsto
-  const su = daCambiare(da(30), [...s('ai', 8), ...s('economia', 4), ...s('cucina', 8)], otto); assert.deepEqual([su.tema, su.da, su.a, su.piu, su.finiti], ['cucina', 'poco', 'normale', true, 8]);
+  const su = daCambiare(da(30), [...s('ai', 8), ...s('economia', 14), ...s('cucina', 2)], otto); assert.deepEqual([su.tema, su.da, su.a, su.piu, su.finiti], ['economia', 'normale', 'molto', true, 14]);
+  assert.equal(daCambiare(da(30), [...s('ai', 8), ...s('economia', 4), ...s('cucina', 8)], otto), null);   // chi ha messo Poco ha già deciso: non gli si propone di alzarlo
   const giu = daCambiare(da(30), [...s('ai', 1), ...s('economia', 8), ...s('cucina', 4)], { ...otto, ai: { quanti: 40, finiti: 1 } }); assert.deepEqual([giu.tema, giu.da, giu.piu, giu.proposti, giu.finiti], ['ai', 'molto', false, 40, 1]);
   assert.equal(daCambiare(da(10), [...s('ai', 1), ...s('economia', 8), ...s('cucina', 4)], otto), null);   // scelto da poco
   assert.equal(daCambiare(da(30), s('cucina', 9), otto), null);                                            // troppo pochi video

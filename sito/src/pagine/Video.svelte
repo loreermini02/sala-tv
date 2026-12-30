@@ -183,7 +183,7 @@
         {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
       {#if nero && sala.internet && !proprio}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
-      {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
+      {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è in Cronologia.</div>{/if}
       <div class="info">
         <div>
           <h1>{v.titolo}</h1>

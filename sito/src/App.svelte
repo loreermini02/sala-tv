@@ -21,7 +21,7 @@
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
-  const VOCI = [['home', 'Home'], ['visti', 'Visti'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['archivio', 'Archivio']];
+  const VOCI = [['home', 'Home'], ['visti', 'Cronologia'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['archivio', 'Archivio']];
   const RIGHE = {
     rete: ['Supabase non risponde.', 'Le modifiche restano su questo computer e si salvano da sole appena torna.'],
     nonSalvato: ['Non salvato.', 'Una modifica non è arrivata a Supabase. Riprova.'],

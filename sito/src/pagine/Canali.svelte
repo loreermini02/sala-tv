@@ -1,7 +1,7 @@
 <script>
   import { sala } from '../lib/sala.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
-  import { piano, conta, LINGUE } from '../lib/testi.js';
+  import { piano, conta, elenco, minuscola, LINGUE } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -15,6 +15,7 @@
   let quanti = $derived(Object.groupBy(sala.schede, (v) => v.canale));
   const PLURALE = { short: 'Short', diretta: 'dirette', video: 'video normali' }, OGNI = { giorno: 'al giorno', settimana: 'a settimana', mese: 'al mese' };
   const detta = (r) => r.campo === 'titolo' ? (r.valore ? 'titolo ' + (r.verso === 'si' ? 'con ' : 'senza ') + r.valore.split(',').map((x) => x.trim()).filter(Boolean).join(' o ') : '') : r.campo === 'durata' ? (r.verso === 'piu' ? 'più di ' : 'meno di ') + r.valore + ' min'
+    : r.campo === 'interesse' ? (r.valore ? (r.verso === 'si' ? 'solo su ' : 'niente su ') + elenco(r.valore.split(',').map((t) => minuscola(sala.temaDi.get(t)?.nome || t))) : '')
     : r.campo === 'lingua' ? (r.verso === 'si' ? 'solo in ' : 'non in ') + (LINGUE[r.valore] || r.valore) : (r.verso === 'si' ? 'solo ' : 'niente ') + PLURALE[r.valore];
   const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', ...sala.filtri.filter((f) => (f.canale || null) === id).map(detta)].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
 </script>

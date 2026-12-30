@@ -9,6 +9,7 @@
   import Interruttore from './Interruttore.svelte';
   import MenuLingue from './MenuLingue.svelte';
   import Passi from './Passi.svelte';
+  import PesoGruppo from './PesoGruppo.svelte';
   import Pillola from './Pillola.svelte';
   import Scelta from './Scelta.svelte';
   const NUMERI = [['Video nuovi al giorno', 'consigli_al_giorno', 20, '. Se quelli adatti sono meno, ne vedi meno'], ['Dallo stesso canale', 'consigli_per_canale', 5, ' al giorno'], ['Canali diversi', 'consigli_canali', 10, ' al giorno']];
@@ -16,6 +17,7 @@
   let scelgo = $state(false), imp = $derived(sala.imp), su = $derived(imp.consigli_accesi !== false);
   const nome = (t) => sala.temaDi.get(t)?.nome;
   let miei = $derived(sala.interessi.filter((i) => i.stato !== 'rifiutato').map((i) => ({ ...i, nome: nome(i.tema) })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'it')));
+  let gruppi = $derived(Object.entries(Object.groupBy(sala.temi, (t) => t.gruppo)).map(([g, temi]) => [g, miei.filter((i) => temi.some((t) => t.id === i.tema))]).filter((g) => g[1].length));
   const ora = (t) => { const f = sala.forze.find((i) => i.tema === t)?.forza; return f > 1.4 ? 'molto' : f < 0.7 ? 'poco' : 'normale'; };
   // Quanti consigli toccano a un interesse, se di video adatti ce ne sono abbastanza.
   const quanti = (t) => { const n = (sala.parti[t] || 0) * imp.consigli_al_giorno, ogni = Math.round(1 / n); return n > 0.67 ? 'circa ' + (n < 1.5 ? 'uno' : Math.round(n)) + ' su ' + imp.consigli_al_giorno + ' al giorno' : 'circa uno ogni ' + ogni + ' giorni'; };
@@ -35,9 +37,9 @@
         <div class="oggi" role="status"><strong>{dice}</strong>{#if oggi.length && !lavora}<span class="nota">Divisi così: {divisi}.</span>{/if}</div>
       </div>
       <div>
-        <div class="riga"><strong>I tuoi interessi</strong><p class="nota">Più uno pesa, più video ne ricevi. Tocca un interesse per scegliere quanto, spegnerlo o toglierlo. Con Auto decide la Sala; un peso scelto da te non cambia senza il tuo sì.</p></div>
-        <div class="fila pillole">{#each miei as i (i.tema)}<Pillola {i} ora={ora(i.tema)} quanti={quanti(i.tema)} />{/each}
-          <button class="tasto" aria-expanded={scelgo} aria-label={scelgo ? 'Fatto' : 'Aggiungi un interesse'} onclick={() => { scelgo = !scelgo; }}>{#if scelgo}Fatto{:else}<Icona nome="piu" lato={18} spesso={2.4} />{/if}</button></div>
+        <div class="riga"><strong>I tuoi interessi</strong><p class="nota">Più uno pesa, più video ne ricevi e più in alto stanno in Home. Con Auto decide la Sala da quello che guardi; un peso scelto da te viene prima delle abitudini e non cambia senza il tuo sì.</p></div>
+        {#each gruppi as [g, suoi] (g)}<PesoGruppo nome={g} interessi={suoi} /><div class="fila pillole">{#each suoi as i (i.tema)}<Pillola {i} ora={ora(i.tema)} quanti={quanti(i.tema)} />{/each}</div>{/each}
+        <div class="fila nuovo"><button class="tasto" aria-expanded={scelgo} aria-label={scelgo ? 'Fatto' : 'Aggiungi un interesse'} onclick={() => { scelgo = !scelgo; }}>{#if scelgo}Fatto{:else}<Icona nome="piu" lato={18} spesso={2.4} />{/if}</button></div>
         {#if sala.domanda?.tema}<div class="sopra"><Domanda d={sala.domanda} /></div>{/if}
         {#if scelgo}<div class="riquadro sopra" transition:apre><Interessi /></div>{/if}
       </div>
@@ -56,6 +58,7 @@
   .oggi { min-height: 68px; margin: 8px 0 10px; border-radius: 10px; background: var(--riquadro); padding: 11px 16px; }
   .oggi strong, .oggi .nota { display: block; font-weight: 600; }
   .oggi .nota { padding-top: 2px; font-weight: 400; color: var(--tenue); }
-  .pillole { padding-top: 4px; }
+  .pillole { padding-bottom: 8px; }
+  .nuovo { padding-top: 10px; }
   .sopra { margin-top: 14px; }
 </style>

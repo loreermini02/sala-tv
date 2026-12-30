@@ -127,9 +127,9 @@
     <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{:else}<div class="fila"><h2>{titolo}</h2>{#if lista.length > 1}<Scelta nome="Ordine" opzioni={[['routine', 'Più adatti'], ['recenti', 'Più recenti']]} ora={sala.ordine} scegli={(o) => sala.ordina(o)} />{/if}</div>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
     {#if canali.length}<div class="canali">{#each tuttiCanali ? canali : canali.slice(0, 6) as c (c.id)}<a class="mio" href="#/canale/{c.id}"><Logo {c} lato={40} /><span><strong>{c.nome}</strong><span class="nota">{conta(quanti[c.id]?.length || 0)}</span></span></a>{/each}{#if canali.length > 6 && !tuttiCanali}<button class="tasto" onclick={() => { tuttiCanali = true; }}>Mostra tutti</button>{/if}</div>{/if}
     {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} righe={cercato ? 1 : 0} />
-    {:else if cercando}{#if !cercato}<p class="nota">Ho guardato in tutta la Sala, visti e archivio compresi.</p>{/if}
+    {:else if cercando}{#if !cercato}<p class="nota">Ho guardato in tutta la Sala, Cronologia e Archivio compresi.</p>{/if}
     {:else}<p class="nota">{filtro === 'tempo' ? 'Nessun video è così breve.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
-    {#if cercato}<Fuori />{:else if lista.length || !cercando}<div class="coda nota">{cercando ? 'Cercato in tutta la Sala, visti e archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>{/if}
+    {#if cercato}<Fuori />{:else if lista.length || !cercando}<div class="coda nota">{cercando ? 'Cercato in tutta la Sala, Cronologia e Archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>{/if}
   {/if}
 </div>
 

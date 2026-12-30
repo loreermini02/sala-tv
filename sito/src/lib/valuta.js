@@ -1,5 +1,6 @@
 // Dà le percentuali ai video che non le hanno ancora. Il modello parte solo se serve davvero.
 import { chiedi, fai, tab } from './rete.js';
+import { MODELLO } from './modello.js';
 let w, attesa;
 
 const parla = (m) => new Promise((si, no) => { attesa = { si, no }; w.postMessage(m); });
@@ -13,7 +14,8 @@ async function accendi(sala) {
   await parla({ temi: sala.temi.map(({ id, descrizione }) => ({ id, descrizione })) });
 }
 
-const mancano = (sala, col, opz) => tab('video').select(col, opz).is('temi', null).eq('tolto', false).neq('stato', 'rimosso')
+const mancano = (sala, col, opz) => tab('video').select(col, opz).or('temi.is.null,modello.neq."' + MODELLO + '"').or('tolto.eq.false,fuori.in.(attesa,primi)').neq('stato', 'rimosso')
+  .or('origine.neq.consiglio,pubblicato.gte."' + new Date(Date.now() - 8 * 864e5).toISOString() + '"')   // quelli più vecchi non si propongono più
   .or('origine.neq.consiglio,formato.neq.short').or('origine.neq.consiglio,lingua.is.null' + (sala.lingue.length ? ',lingua.in.(' + sala.lingue.join(',') + ')' : ''));
 
 async function giro(sala) {
@@ -29,7 +31,7 @@ async function giro(sala) {
     await accendi(sala);
     sala.conti = { ...sala.conti, fase: 'conta', tot: Math.max(sala.conti.tot, sala.conti.fatti + v.length) };
     for (const x of v) {
-      const titoli = sala.canaleDi.get(x.canale)?.seguito ? sala.video.filter((y) => y.canale === x.canale).slice(0, 5).map((y) => y.titolo) : x.di?.titoli || [];
+      const suoi = sala.canaleDi.get(x.canale)?.seguito ? [...sala.video, ...v].filter((y) => y.canale === x.canale) : [], titoli = suoi.length ? [...new Set(suoi.map((y) => y.titolo))].slice(0, 5) : x.di?.titoli || [];
       gruppo.push(await parla({ video: { id: x.id, titolo: x.titolo, descrizione: x.descrizione, titoli } }));
       sala.conti = { ...sala.conti, fatti: sala.conti.fatti + 1 };
     }

@@ -8,6 +8,7 @@
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Griglia from '../pezzi/Griglia.svelte';
+  import Fermati from '../pezzi/Fermati.svelte';
   let { id } = $props();
   const STATI = [['tutti', 'Tutti'], ['nuovo', 'Da vedere'], ['iniziato', 'Iniziati'], ['visto', 'Visti'], ['archivio', 'Archiviati']];
   let filtro = $state('tutti'), attesa = $state(false), errore = $state('');
@@ -33,6 +34,7 @@
   {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
   {#if filtri.length > 1}<div class="scelte" role="group" aria-label="Stato dei video">{#each filtri as f (f.k)}<button class="scelta" aria-pressed={filtro === f.k} onclick={() => { filtro = f.k; }}>{f.nome} {f.n}</button>{/each}</div>{/if}
   <div class="video"><Griglia {video} chiave={filtro} primi={6} conCanale={false} lungo /></div>
+  {#if c.seguito && sala.internet}{#key id}<Fermati canale={id} />{/key}{/if}
 </div>
 <style>
   .pagina { padding-top: 12px; }

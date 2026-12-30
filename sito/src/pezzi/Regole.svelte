@@ -3,8 +3,9 @@
   import { sala } from '../lib/sala.svelte.js';
   import { LINGUE } from '../lib/testi.js';
   import Icona from './Icona.svelte';
+  import SceltaTemi from './SceltaTemi.svelte';
   let { canale = null } = $props();
-  const CAMPI = { titolo: ['Titolo', [['si', 'contiene'], ['no', 'non contiene']], ''], durata: ['Durata', [['piu', 'più di'], ['meno', 'meno di']], '10'], lingua: ['Lingua', [['si', 'è'], ['no', 'non è']], 'it'], formato: ['Formato', [['no', 'non è'], ['si', 'è']], 'short'] };
+  const CAMPI = { titolo: ['Titolo', [['si', 'contiene'], ['no', 'non contiene']], ''], durata: ['Durata', [['piu', 'più di'], ['meno', 'meno di']], '10'], lingua: ['Lingua', [['si', 'è'], ['no', 'non è']], 'it'], formato: ['Formato', [['no', 'non è'], ['si', 'è']], 'short'], interesse: ['Interesse', [['si', 'include'], ['no', 'non include']], ''] };
   const FORMATI = [['short', 'Short'], ['diretta', 'diretta'], ['video', 'video normale']], PERIODI = [['giorno', 'al giorno'], ['settimana', 'a settimana'], ['mese', 'al mese']];
   let c = $derived(sala.canaleDi.get(canale)), regole = $derived(sala.filtri.filter((f) => (f.canale || null) === canale));
   let cursore = $derived(c?.quanti || 21);
@@ -14,7 +15,7 @@
   {#if c}
     <div class="quanti"><div class="fila tra"><strong>Quanti video</strong><span class="limite">{cursore > 20 ? 'Nessun limite' : cursore + ' ' + PERIODI.find((p) => p[0] === c.ogni)[1]}</span></div>
       <input type="range" min="1" max="21" step="1" value={cursore} aria-label="Quanti video, da 1 a nessun limite" aria-valuetext={cursore > 20 ? 'Nessun limite' : String(cursore)} oninput={(e) => { cursore = +e.currentTarget.value; }} onchange={() => sala.canale(c.id, { quanti: cursore > 20 ? 0 : cursore })}>
-      {#if cursore <= 20}<div class="gruppo" role="group" aria-label="Ogni quanto">{#each PERIODI as [k, nome] (k)}<button aria-pressed={c.ogni === k} onclick={() => sala.canale(c.id, { ogni: k })}>{nome}</button>{/each}</div>{/if}
+      {#if cursore <= 20}<div class="gruppo" role="group" aria-label="Ogni quanto">{#each PERIODI as [k, nome] (k)}<button aria-pressed={c.ogni === k} onclick={() => sala.canale(c.id, { ogni: k })}>{nome}</button>{/each}</div><p class="nota">Se ne escono di più, entrano i più vicini ai tuoi interessi. Uno più adatto prende il posto di un altro, se non l’hai aperto né messo in una playlist.</p>{/if}
     </div>
   {/if}
   <strong>Quali video</strong>
@@ -25,12 +26,15 @@
         <div class="gruppo" role="group" aria-label="Condizione">{#each CAMPI[r.campo][1] as [k, nome] (k)}<button aria-pressed={r.verso === k} onclick={() => cambia(r, { verso: k })}>{nome}</button>{/each}</div>
         {#if r.campo === 'titolo'}<input class="parole" value={r.valore} aria-label="Parole, separate da una virgola" placeholder="Parole, separate da virgola" onchange={(e) => cambia(r, { valore: e.currentTarget.value.trim() })}>
         {:else if r.campo === 'durata'}<label class="fila"><input class="minuti" type="number" min="1" max="999" value={r.valore} aria-label="Minuti" onchange={(e) => cambia(r, { valore: String(Math.min(999, Math.max(1, Math.round(+e.currentTarget.value) || 1))) })}>min</label>
+        {:else if r.campo === 'interesse'}<SceltaTemi scelti={r.valore.split(',').filter(Boolean)} cambia={(l) => cambia(r, { valore: l.join(',') })} />
+          <label class="fila">almeno <input class="minuti" type="number" min="5" max="100" step="5" value={r.quota ?? 40} aria-label="Percentuale minima" onchange={(e) => { const q = Math.min(100, Math.max(5, Math.round(+e.currentTarget.value) || 40)); e.currentTarget.value = q; cambia(r, { quota: q }); }}>%</label>
         {:else}<select aria-label={CAMPI[r.campo][0]} value={r.valore} onchange={(e) => cambia(r, { valore: e.currentTarget.value })}>{#each r.campo === 'lingua' ? Object.entries(LINGUE) : FORMATI as [k, nome] (k)}<option value={k}>{nome}</option>{/each}</select>{/if}
       </div>
       <button class="tondo" aria-label="Togli la regola" onclick={() => sala.togliFiltro(r.id)}><Icona nome="via" lato={18} /></button>
     </div>
   {:else}<p class="nota">{canale ? 'Entrano tutti, tranne quelli fermati dalle regole per tutti i canali.' : 'Nessuna regola: entrano tutti.'}</p>{/each}
   <button class="tasto vuoto" onclick={() => sala.filtro({ id: crypto.randomUUID(), canale, campo: 'titolo', verso: 'si', valore: '' })}>{regole.length ? 'Aggiungi un’altra regola' : 'Aggiungi una regola'}</button>
+  {#if regole.some((r) => r.campo === 'interesse')}<p class="nota">Con più temi si sommano le percentuali. Se la Sala non capisce di cosa parla un video, lo fa entrare.</p>{/if}
   <p class="nota">Valgono per i video che arrivano da adesso. Quelli già nella Sala restano.</p>
 </div>
 <style>

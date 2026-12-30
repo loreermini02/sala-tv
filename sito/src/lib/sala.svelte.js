@@ -3,6 +3,7 @@ import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
 import { impara, scegli, inTema, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
+import { chiEntra } from './ingresso.js';
 import { tempo } from './tempo.svelte.js';
 import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
@@ -12,7 +13,7 @@ export const VERSIONE = 6;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
-const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E' };
+const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E', Intrattenimento: '#8A5A00' };
 
 class Sala {
   internet = $state(navigator.onLine);
@@ -50,7 +51,7 @@ class Sala {
     return [...this.home].sort((a, b) => p.get(b.id) - p.get(a.id));   // a pari merito resta il più recente
   });
   riprendi = $derived(this.schede.filter((v) => v.stato === 'iniziato').sort((a, b) => b.ultima - a.ultima));
-  visti = $derived(this.schede.filter((v) => v.vista?.visto).sort((a, b) => new Date(b.vista.visto) - new Date(a.vista.visto)));
+  cronologia = $derived(this.schede.filter((v) => v.vista?.visto || v.meta).sort((a, b) => b.ultima - a.ultima));   // finiti e iniziati, dall'ultimo guardato
   archivio = $derived(this.schede.filter((v) => v.stato === 'archivio'));
   perTe = $derived(this.imp.consigli_accesi === false ? [] : this.consigli.filter((c) => c.giorno === this.oggi && c.esito !== 'non_interessa' && c.dati && !this.visioni[c.video]?.visto && this.vale(c))
     .map((c) => ({ ...this.scheda(c.dati), perTema: c.tema, perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%', motivo: this.motivo(c.perche) })));
@@ -254,6 +255,13 @@ class Sala {
     this.rifai();
     return this.ritocca(tema, { peso, peso_dal: new Date().toISOString() });
   }
+  // Un tocco per tutto il gruppo: cambia i pesi degli interessi accesi, che poi si correggono uno per uno. Non ne accende altri.
+  pesaTutti(temi, peso) {
+    const prima = this.accesi.filter((i) => temi.includes(i.tema) && i.peso !== peso);
+    if (!prima.length) return;
+    for (const i of prima) this.pesa(i.tema, peso);
+    return () => { this.rifai(); for (const i of prima) this.ritocca(i.tema, { peso: i.peso, peso_dal: i.peso_dal }); };
+  }
   ritocca(tema, d) { this.interessi = this.interessi.map((i) => i.tema === tema ? { ...i, ...d } : i); return this.salva({ t: 'interessi', a: 'update', v: d, dove: { tema } }); }
   // Ogni scelta sui consigli rifà la lista di oggi.
   consiglia(d) {
@@ -392,9 +400,43 @@ class Sala {
     this.lavorando = true;
     try {
       const { valutaTutti } = await import('./valuta.js');
-      do { this.ancora = false; if (this.daAssestare) await this.assesta(); await valutaTutti(this); await this.assesta(); if (!this.cerca) await this.scegliOggi(); } while (this.ancora);
+      do {
+        this.ancora = false;
+        const apertura = this.daAssestare; let guaio;
+        if (apertura) await this.assesta();
+        try { await valutaTutti(this); } catch (e) { guaio = e; }
+        await this.smista(apertura, !!guaio);
+        if (guaio) throw guaio;
+        await this.assesta();
+        if (!this.cerca) await this.scegliOggi();
+      } while (this.ancora);
     } catch (e) { this.conti = { ...this.conti, fase: 'errore' }; if (e?.codice || e?.stato) this.inciampa(e); else console.warn('Percentuali:', e?.message || e); }
     this.lavorando = false;
+  }
+  // I video dei canali che aspettavano di sapere di cosa parlano: chi entra e chi no, in ingresso.js.
+  // Un video già aperto, in una playlist, archiviato o tenuto da un'aggiunta non lascia il posto a nessuno.
+  async smista(apertura, senza) {
+    const tutti = await chiedi(tab('video').select(COLONNE + ',fuori').in('fuori', ['attesa', 'primi']).neq('stato', 'rimosso').order('pubblicato', { ascending: false }).limit(1000));
+    if (!tutti.length) return;
+    // Se le percentuali non si riescono a calcolare, dopo un giorno si entra lo stesso.
+    const pronto = (v) => v.temi || (senza && Date.now() - new Date(v.entrato) > 864e5), mancano = new Set(tutti.filter((v) => !pronto(v)).map((v) => v.canale)), perche = new Map();
+    const inFile = new Set(this.playlist.flatMap((p) => p.ids)), tiene = window.Sala?.aggiunte.tiene || [];
+    for (const [id, attesa] of Object.entries(Object.groupBy(tutti, (v) => v.canale))) {
+      if (mancano.has(id)) continue;
+      const dentro = this.video.filter((v) => v.canale === id && v.origine === 'canale').map((v) => ({ ...v, fermo: !!this.visioni[v.id] || !!v.archivio || inFile.has(v.id) || tiene.some((f) => f(v)) }));
+      const regole = this.filtri.filter((f) => f.campo === 'interesse' && (!f.canale || f.canale === id));
+      for (const [v, x] of chiEntra({ c: this.canaleDi.get(id), attesa, dentro, regole, interessi: this.forze, fuso: tempo.fuso, scambi: apertura })) perche.set(x, [...(perche.get(x) || []), v]);
+    }
+    for (const [x, ids] of perche) await chiedi(tab('video').update(x === null ? { tolto: false, fuori: null, entrato: new Date().toISOString() } : { tolto: true, fuori: x === 'vecchio' ? null : x }).in('id', ids));
+    if (perche.size) await this.aggiorna();
+  }
+  fermati(canale) { return chiedi(tab('video').select(COLONNE + ',fuori').eq('canale', canale).not('fuori', 'is', null).order('pubblicato', { ascending: false }).limit(60)); }
+  // Fatto entrare a mano vale come aggiunto a mano: nessuna regola lo tocca più.
+  faiEntrare({ fuori, ...v }) {
+    const d = { origine: 'singolo', entrato: new Date().toISOString() };
+    this.video = [{ ...v, ...d }, ...this.video.filter((x) => x.id !== v.id)];
+    this.avverti('«' + v.titolo + '» è nella Sala.');
+    return this.salva({ t: 'video', a: 'update', v: { ...d, tolto: false, fuori: null }, dove: { id: v.id } });
   }
   async scegliOggi() {
     const daCapo = this.daRifare; this.daRifare = false;
