@@ -15,6 +15,7 @@ Al primo avvio ti accompagna passo per passo. Non serve installare niente né sa
 - Quanto pesa ogni interesse lo scegli tu, oppure lo impara la Sala da quello che guardi. Decidi anche quanti video suggeriti al giorno e in quali lingue.
 - La Sala capisce di cosa parla un video da titolo, descrizione, parole chiave e categoria di YouTube, con un piccolo modello che gira nel tuo browser. La prima volta scarica circa 165 MB, poi restano sul computer.
 - Quando e quanto guardare lo decidi tu: fasce orarie, limite di minuti e giorni di pausa, anche diversi per canale, con eccezioni per vacanze ed esami. Se stringi vale subito, se allarghi vale da domani.
+- Se vuoi, carichi la cronologia di YouTube che Google ti fa scaricare: vedi quando guardi, di cosa parlano i video e quali canali tornano, e scegli cosa portare nella Sala. Quando cambi una regola, vedi quanti video in meno sarebbero. L’elenco dei video resta nel tuo browser.
 - I canali che segui già su YouTube si possono importare tutti insieme, dal file che Google ti fa scaricare.
 - I tuoi dati stanno nel tuo progetto Supabase gratuito. Nessun altro li vede.
 - I video si guardano nel player di YouTube.
