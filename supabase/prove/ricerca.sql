@@ -33,10 +33,11 @@ begin
   elsif u like '%/channels?%' then j := case when u like '%nessuno%' then '[]' else '[{"id":"UCaaaaaaaaaaaaaaaaaaaaaa","snippet":{"title":"Canale A","customUrl":"@canalea","thumbnails":{"default":{"url":"https://yt3.ggpht.com/a"}}},"statistics":{"subscriberCount":"1200"}}]'::jsonb end;
   else
     ids := string_to_array(substring(u from '[?&]id=([^&]*)'), ',');
-    select jsonb_agg(jsonb_build_object('id', x, 'snippet', jsonb_build_object('channelId', case when x like 's%' then 'UCbbbbbbbbbbbbbbbbbbbbbb' else 'UCaaaaaaaaaaaaaaaaaaaaaa' end, 'channelTitle', 'Canale', 'title', 'Titolo ' || x, 'publishedAt', now(), 'defaultAudioLanguage', 'it-IT',
+    select jsonb_agg(jsonb_build_object('id', x, 'snippet', jsonb_build_object('channelId', case when x like 's%' then 'UCbbbbbbbbbbbbbbbbbbbbbb' else 'UCaaaaaaaaaaaaaaaaaaaaaa' end, 'channelTitle', 'Canale', 'title', 'Titolo ' || x, 'publishedAt', now(), 'defaultAudioLanguage', 'it-IT', 'categoryId', case when x <> 'aaaaaaaaa05' then '27' end, 'tags', case when x like 's%' then '["economia", "borsa"]'::jsonb end,
       'liveBroadcastContent', case when x = 'sssssssss03' then 'upcoming' else 'none' end, 'description', E'Ciao\n0:00 Intro\n1:05 - Parte uno\n01:02:03 Fine'),
       'contentDetails', jsonb_build_object('duration', case when x = 'aaaaaaaaa03' then 'PT58S' else 'PT1H2M3S' end), 'status', jsonb_build_object('embeddable', x <> 'aaaaaaaaa04'),
       'player', jsonb_build_object('embedHeight', '720', 'embedWidth', case when x = 'aaaaaaaaa03' then '405' else '1280' end))) into j from unnest(ids) x where x <> 'rimossooooo';
+    j := jsonb_strip_nulls(j);   -- quello che non c'è YouTube non lo manda proprio
   end if;
   return (200, 'application/json', null, jsonb_build_object('items', coalesce(j, '[]')))::extensions.http_response;
 end $$;
@@ -143,10 +144,18 @@ update finto set modo = 'rete'; select giro_canali();
 select pg_temp.ok('YouTube non risponde: lo segna', (select errore_youtube = 'rete' from impostazioni));
 update finto set modo = 'ok'; select giro_canali();
 select pg_temp.ok('torna a posto da solo', (select errore_youtube is null from impostazioni));
+-- Parole chiave e categoria, per capire il tema
+select pg_temp.ok('di ogni video si tengono parole chiave e categoria', (select parole_chiave = '{economia,borsa}' and categoria = 27 from video where id = 'sssssssss01') and (select parole_chiave = '{}' and categoria = 27 from video where id = 'aaaaaaaaa04') and (select categoria = 0 from video where id = 'aaaaaaaaa05'));
+update video set categoria = null, parole_chiave = null, temi = '{"economia": 100}', modello = 'vecchio' where id in ('sssssssss01', 'aaaaaaaaa04'); update video set categoria = null, stato = 'ok' where id = 'rimossooooo';
+set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
+select pg_temp.ok('chiede quelle dei video entrati prima', dettagli_adesso() = 3 and dettagli_adesso() = 0);
+reset role; select pg_temp.ok('arrivano, i temi si rifanno e intanto restano quelli di prima, e l''origine non cambia', (select parole_chiave = '{economia,borsa}' and modello = '' and temi = '{"economia": 100}' and origine = 'consiglio' from video where id = 'sssssssss01') and (select origine <> 'consiglio' from video where id = 'aaaaaaaaa04'));
+select pg_temp.ok('un video che YouTube non dà più non si richiede ogni volta', (select categoria = 0 from video where id = 'rimossooooo'));
 insert into ricerche (tipo, parole) select 'canali', 'x' from generate_series(1, 98);
 set role authenticated;
 select pg_temp.rifiuta('non supera le 100 ricerche', $$select public.cerca_canali('x')$$, 'youtube: finite');
 select pg_temp.rifiuta('nemmeno cercando video', $$select public.cerca_video('x')$$, 'youtube: finite');
 set sala.chi = '00000000-0000-0000-0000-000000000002';
 select pg_temp.rifiuta('un altro non può usare la chiave', $$select public.trova_canale('@canalea')$$, 'Non è la tua Sala');
+select pg_temp.rifiuta('e nemmeno chiedere i dettagli', $$select public.dettagli_adesso()$$, 'Non è la tua Sala');
 reset role; select pg_temp.ok('tre lavori a orario', (select count(*) = 3 from cron.job));

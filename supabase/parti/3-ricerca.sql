@@ -95,17 +95,19 @@ begin
     insert into pg_temp.arrivi select value from jsonb_array_elements(dati -> 'items') where coalesce(value #>> '{snippet,liveBroadcastContent}', 'none') = 'none';
     insert into public.canali (id, nome) select distinct on (1) v #>> '{snippet,channelId}', v #>> '{snippet,channelTitle}' from pg_temp.arrivi
       on conflict (id) do nothing;
-    insert into public.video as x (id, canale, titolo, descrizione, durata, pubblicato, lingua, formato, capitoli, stato, origine)
+    insert into public.video as x (id, canale, titolo, descrizione, durata, pubblicato, lingua, formato, capitoli, stato, origine, parole_chiave, categoria)
       select v ->> 'id', v #>> '{snippet,channelId}', v #>> '{snippet,title}', coalesce(v #>> '{snippet,description}', ''), d, (v #>> '{snippet,publishedAt}')::timestamptz,
         coalesce(nullif(nullif(lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)), 'zxx'), 'und'),
           public.lingua_di(concat_ws(E'\n', v #>> '{snippet,title}', v #>> '{snippet,description}'))),
         public.formato_di(v),
         public.capitoli_di(coalesce(v #>> '{snippet,description}', '')),
-        case when v #>> '{status,embeddable}' = 'false' then 'solo_youtube' else 'ok' end, p_origine
+        case when v #>> '{status,embeddable}' = 'false' then 'solo_youtube' else 'ok' end, p_origine,
+        array(select jsonb_array_elements_text(v #> '{snippet,tags}')), coalesce((v #>> '{snippet,categoryId}')::smallint, 0)
       from pg_temp.arrivi, lateral (select public.durata_di(v) d) q
       on conflict (id) do update set titolo = excluded.titolo, descrizione = excluded.descrizione, durata = excluded.durata, lingua = excluded.lingua,
-        formato = excluded.formato, capitoli = excluded.capitoli, stato = excluded.stato, aggiornato = now(),
+        formato = excluded.formato, capitoli = excluded.capitoli, stato = excluded.stato, parole_chiave = excluded.parole_chiave, categoria = excluded.categoria, aggiornato = now(),
         temi = case when x.titolo = excluded.titolo then x.temi end,      -- titolo cambiato: da valutare di nuovo
+        modello = case when x.categoria is null then '' else x.modello end,      -- categoria appena arrivata: anche, ma intanto valgono i temi di prima
         origine = case when x.origine = 'consiglio' then excluded.origine else x.origine end,
         entrato = case when x.origine = 'consiglio' and excluded.origine <> 'consiglio' then now() else x.entrato end;
     get diagnostics n = row_count; fatti := fatti + n;
@@ -330,12 +332,27 @@ begin
   perform public.solo_io();
   return public.titoli_mancanti(10);
 end $$;
+-- Parole chiave e categoria dei video entrati prima che la Sala le chiedesse, 50 per volta. Zero: non ne manca nessuno, o YouTube non risponde.
+create or replace function public.dettagli_adesso() returns int
+language plpgsql security definer set search_path = '' as $$
+declare chi text[];
+begin
+  perform public.solo_io();
+  select array_agg(id) into chi from (select id from public.video where categoria is null and stato <> 'rimosso' order by entrato desc limit 50) v;
+  if chi is null then return 0; end if;
+  perform public.prendi_video(chi, 'consiglio');
+  update public.video set categoria = 0 where id = any (chi) and categoria is null;   -- YouTube non lo dà più: non lo si richiede ogni volta
+  return array_length(chi, 1);
+exception when others then
+  if sqlerrm like 'youtube: %' then perform public.errore_yt(sqlerrm); return 0; end if;
+  raise;
+end $$;
 
 revoke execute on function public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
-  public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
+  public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
-grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
+grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso() to authenticated;
 
 select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
 select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');

@@ -250,11 +250,13 @@ alter table public.filtri add constraint filtri_campo_check check (campo in ('ti
 alter table public.video add column if not exists fuori text, drop constraint if exists fuori_perche;
 alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'limite', 'superato'));
 create index if not exists video_fuori on public.video (canale) where fuori is not null;
+-- Quello che YouTube dice del video, per capire il tema. categoria: il suo numero su YouTube, 0 se non lo dice; vuota: ancora da chiedere.
+alter table public.video add column if not exists parole_chiave text[], add column if not exists categoria smallint;
 alter table public.consigli add column if not exists perche jsonb;   -- { simile: il video finito a cui somiglia, canale, durata }
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 6';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 7';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
