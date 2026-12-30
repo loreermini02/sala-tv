@@ -25,7 +25,7 @@
   let miei = $derived([...Map.groupBy(analisi.recenti.filter((v) => r.giorni[v.giorno].attivo && (r.generale ? !presa(v) : r.canali.includes(v.canale))), (v) => v.fa).values()].flatMap(giornata));
   let mappa = $derived.by(() => { const q = r.giorni.map(() => Array.from({ length: 24 }, () => [0, 0])); for (const v of miei) q[v.giorno][Math.floor(v.minuto / 60)][v.resta ? 0 : 1]++; return q; });
   let massimo = $derived(Math.max(1, ...mappa.flat().map(([a, b]) => a + b)));
-  // Sempre a settimana (Lorenzo, 30/12). Sotto un video si dice "meno di 1".
+  // Sempre a settimana. Sotto un video si dice "meno di 1".
   const media = (l) => l.length / (durata / 7), detto = (n) => n && n < .5 ? 'meno di 1' : String(Math.round(n));
   let resta = $derived(miei.filter((v) => v.resta)), ora = $derived(media(miei)), dopo = $derived(media(resta)), fermati = $derived(resta.length < miei.length), meno = $derived(Math.round(ora) - Math.round(dopo));
 </script>
