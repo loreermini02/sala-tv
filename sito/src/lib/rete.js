@@ -47,6 +47,8 @@ export async function prova({ url, chiave }) {
   throw new Error('fermo');
 }
 
+// Come si dice, quando una ricerca su YouTube non va.
+export const DETTI = { ytFinite: 'Per oggi le ricerche su YouTube sono finite. Tornano domani mattina; intanto puoi incollare un link.', ytChiave: 'Google rifiuta la chiave di YouTube. Puoi cambiarla nelle Impostazioni.', ytRete: 'YouTube non risponde. Riprova tra poco.', rete: 'Supabase non risponde. Riprova tra poco.' };
 export function tipoDi(e) {
   const m = String(e?.message || e), k = e?.codice, s = e?.stato;
   if (m.includes('regola: cambiata')) return 'cambiata';

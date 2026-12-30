@@ -7,8 +7,8 @@
   import { sala } from '../lib/sala.svelte.js';
   import Segnalibro from '../pezzi/Segnalibro.svelte';
   import { vai } from '../lib/rotta.svelte.js';
-  import { piano, quando, ora, conta, minuto, videoDa } from '../lib/testi.js';
-  import { tipoDi } from '../lib/rete.js';
+  import { piano, quando, ora, conta, elenco, minuto, videoDa, eCanale } from '../lib/testi.js';
+  import { fuori, aggiungi as metti } from '../lib/fuori.svelte.js';
   import { apre } from '../lib/moto.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { motivo } from '../lib/conti.js';
@@ -18,6 +18,8 @@
   import Domanda from '../pezzi/Domanda.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
   import Griglia from '../pezzi/Griglia.svelte';
+  import Fuori from '../pezzi/Fuori.svelte';
+  import Logo from '../pezzi/Logo.svelte';
 
   let parole = $derived(piano(stato.q).split(/\s+/).filter(Boolean)), cercando = $derived(parole.length > 0);
   // Un filtro per ogni interesse acceso che ha davvero dei video: la Sala lo ritiene presente se vale almeno 30%.
@@ -28,8 +30,19 @@
   let tempi = $derived([...(aperti.length && aperti.length < sala.home.length ? [{ id: 'aperti', nome: 'Aperti ora', lista: aperti }] : []), ...(contato ? [{ id: 'tempo', nome: k.piu ? 'Finisci in tempo' : 'Entro ' + ore(k.generale.puoi), lista: inTempo }] : [])]);
   let sipario = $derived(k.generale.chiusa && !k.altreAperte);
   let filtro = $derived(tempi.some((f) => f.id === stato.filtro) || filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');
-  let lista = $derived(cercando ? sala.schede.filter((v) => parole.every((p) => v.cerca.includes(p))) : filtro === 'tutti' ? sala.home : tempi.find((f) => f.id === filtro)?.lista || sala.home.filter((v) => v.temi?.[filtro] >= 30));
-  let titolo = $derived(cercando ? (lista.length ? conta(lista.length) + ' per «' + stato.q.trim() + '»' : 'Niente per «' + stato.q.trim() + '»') : filtro === 'tutti' ? 'Ultimi video' : [...tempi, ...filtri].find((f) => f.id === filtro).nome);
+  // Scrivendo si cerca nella Sala. Con Invio anche su YouTube: quello che non è nella Sala sta sotto, a parte.
+  let cercato = $derived(cercando && fuori.vale(stato.q));
+  const trova = (testo, id) => cercato ? fuori.prima.has(id) && (fuori.miei.has(id) || parole.every((p) => testo.includes(p))) : parole.every((p) => testo.includes(p));
+  let canali = $derived(cercando ? sala.seguiti.filter((c) => trova(piano(c.nome + ' ' + (c.indirizzo || '')), c.id)) : []), tuttiCanali = $derived((stato.q, false));
+  let quanti = $derived(canali.length ? Object.groupBy(sala.schede, (v) => v.canale) : {});
+  function cerca(e) {
+    e?.preventDefault();
+    const q = stato.q.trim();
+    if (!eCanale(q) && videoDa(q) && /[/.]/.test(q)) { aggiungi = true; link = q; errore = stato.q = ''; } else fuori.cerca(q);   // il link di un video va dove si aggiungono i video
+  }
+  let lista = $derived(cercando ? sala.schede.filter((v) => trova(v.cerca, v.id)) : filtro === 'tutti' ? sala.home : tempi.find((f) => f.id === filtro)?.lista || sala.home.filter((v) => v.temi?.[filtro] >= 30));
+  let titolo = $derived(cercando ? 'Nella Sala' : filtro === 'tutti' ? 'Ultimi video' : [...tempi, ...filtri].find((f) => f.id === filtro).nome);
+  let nellaSala = $derived((elenco([canali.length && conta(canali.length, 'canale', 'canali'), lista.length && conta(lista.length)].filter(Boolean)) || 'Niente') + ' per «' + stato.q.trim() + '»');
   let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
   let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
   let lavoro = $derived(sala.cerca ? 'Cerco video nuovi per i tuoi interessi…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
@@ -41,16 +54,15 @@
     const id = videoDa(link);
     if (!id) { errore = 'Non sembra il link di un video di YouTube.'; return; }
     aspetto = true;
-    try { if (await sala.aggiungiVideo(id)) { aggiungi = false; link = ''; const v = sala.perId.get(id); sala.avverti('Video aggiunto: è il primo in Home.', v && (() => { sala.foglio = v; }), 'Metti in una playlist'); } else errore = 'YouTube non lo trova: può essere privato, rimosso o non ancora uscito.'; }
-    catch (x) { errore = { ytChiave: 'Google rifiuta la chiave di YouTube.', ytFinite: 'Le richieste a YouTube sono finite per oggi.' }[tipoDi(x)] || 'Non ci sono riuscita. Riprova tra poco.'; }
+    errore = await metti(id); if (!errore) { aggiungi = false; link = ''; }
     aspetto = false;
   }
 </script>
 
 <div class="testa">
-  <div class="cerca"><label for="cerca" class="solo-voce">Cerca un video</label><span class="lente"><Icona nome="cerca" lato={20} /></span>
-    <input id="cerca" type="text" autocomplete="off" spellcheck="false" bind:value={stato.q} placeholder="Cerca titolo, canale o argomento">
-    {#if stato.q}<button class="tondo" aria-label="Cancella la ricerca" onclick={() => { stato.q = ''; }}><Icona nome="via" lato={18} /></button>{/if}</div>
+  <form class="cerca" role="search" onsubmit={cerca}><label for="cerca" class="solo-voce">Cerca video e canali</label><span class="lente"><Icona nome="cerca" lato={20} /></span>
+    <input id="cerca" type="text" autocomplete="off" spellcheck="false" bind:value={stato.q} placeholder="Cerca video e canali, con Invio anche su YouTube">
+    {#if stato.q}<button type="button" class="tondo" aria-label="Cancella la ricerca" onclick={() => { stato.q = ''; }}><Icona nome="via" lato={18} /></button>{/if}</form>
   <button class="nuovo" aria-expanded={aggiungi} onclick={() => { aggiungi = !aggiungi; errore = ''; }}><Icona nome={aggiungi ? 'via' : 'piu'} lato={18} />{aggiungi ? 'Chiudi' : 'Aggiungi un video'}</button>
 </div>
 <div class="onde" aria-hidden="true"></div>
@@ -110,10 +122,12 @@
   {#if !cercando && !sala.schede.length && !sala.seguiti.length}
     <div class="invito"><h1>Comincia da un canale</h1><p>Qui arrivano i video dei canali che scegli tu, e di nessun altro.</p><button class="tasto forte" onclick={() => vai('canali')}>Aggiungi il primo canale</button></div>
   {:else}
-    <div class="capo"><h2>{titolo}</h2>{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
-    {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} />
-    {:else}<p class="nota">{cercando ? 'Ho cercato in tutti i video della Sala, visti e archivio compresi.' : filtro === 'tempo' ? 'Nessun video è così breve.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
-    <div class="coda nota">{cercando ? 'Cercato in tutta la Sala, visti e archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>
+    <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{#if !cercato}<button class="tasto forte" onclick={cerca}>Cerca anche su YouTube</button>{/if}{:else}<h2>{titolo}</h2>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
+    {#if canali.length}<div class="canali">{#each tuttiCanali ? canali : canali.slice(0, 6) as c (c.id)}<a class="mio" href="#/canale/{c.id}"><Logo {c} lato={40} /><span><strong>{c.nome}</strong><span class="nota">{conta(quanti[c.id]?.length || 0)}</span></span></a>{/each}{#if canali.length > 6 && !tuttiCanali}<button class="tasto" onclick={() => { tuttiCanali = true; }}>Mostra tutti</button>{/if}</div>{/if}
+    {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} righe={cercato ? 1 : 0} />
+    {:else if cercando}{#if !cercato}<p class="nota">Ho guardato in tutta la Sala, visti e archivio compresi.</p>{/if}
+    {:else}<p class="nota">{filtro === 'tempo' ? 'Nessun video è così breve.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
+    {#if cercato}<Fuori />{:else if lista.length || !cercando}<div class="coda nota">{cercando ? 'Cercato in tutta la Sala, visti e archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>{/if}
   {/if}
 </div>
 
@@ -164,6 +178,10 @@
   .forte { font-weight: 600; }
   .testo .nota, .da { display: block; padding-top: 3px; }
   .da { font-size: 14px; font-weight: 700; }
+  .canali { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 0 22px; }
+  .mio { display: flex; align-items: center; gap: 12px; min-height: 60px; max-width: 320px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--riga); padding: 8px 18px 8px 10px; color: inherit; text-decoration: none; line-height: 1.25; }
+  .mio:hover { background: var(--riquadro); }
+  .mio strong, .mio .nota { display: block; overflow-wrap: anywhere; }
   .coda { margin-top: 32px; border-top: 1px solid var(--riga); padding-top: 18px; }
   .invito { max-width: 520px; margin: 0 auto; padding: 56px 0; text-align: center; }
   .invito h1 { font-size: 28px; }
