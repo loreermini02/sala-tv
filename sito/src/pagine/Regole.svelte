@@ -83,6 +83,7 @@
   .abitudini { margin-bottom: 36px; }
   .abitudini .fila { align-items: center; gap: 4px 16px; }
   .abitudini .tasto { color: inherit; text-decoration: none; }
+  .abitudini .link { display: flex; align-items: center; min-height: 44px; }
   .lato { flex: 1 1 280px; min-width: 0; }
   .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 14px; }
 </style>
