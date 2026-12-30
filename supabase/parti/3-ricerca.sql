@@ -117,10 +117,10 @@ end $$;
 create or replace function public.parole_di(p text) returns text language sql immutable set search_path = '' as
 $$ select btrim(regexp_replace(translate(lower(p), 'àáâäèéêëìíîïòóôöùúûüçñ', 'aaaaeeeeiiiioooouuuucn'), '[^a-z0-9]+', ' ', 'g')) $$;
 
-create or replace function public.passa(p_video text) returns boolean
+drop function if exists public.passa(text);
+create or replace function public.fermato_da(p_video text) returns text
 language sql stable security definer set search_path = '' as $$
-  select not exists (
-    select 1 from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
+  select min(f.campo) from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
       -- Una parola corta (AI) vale solo intera, una lunga anche come inizio (stampa, stampante).
       left join lateral (select count(*) n, coalesce(bool_or(strpos(' ' || public.parole_di(v.titolo) || ' ', ' ' || p || case when length(p) <= 3 then ' ' else '' end) > 0), false) si
         from (select public.parole_di(x) p from unnest(string_to_array(f.valore, ',')) x) q where p <> '') t on f.campo = 'titolo'
@@ -128,14 +128,14 @@ language sql stable security definer set search_path = '' as $$
       when f.campo = 'titolo' then t.n = 0 or t.si = (f.verso = 'si')
       when f.campo = 'durata' then case when f.valore ~ '^[1-9][0-9]{0,3}$' then case f.verso when 'piu' then v.durata > f.valore::int * 60 else v.durata < f.valore::int * 60 end end
       when f.campo = 'lingua' then (v.lingua = f.valore) = (f.verso = 'si')
-      else (v.formato = f.valore) = (f.verso = 'si') end, true))
+      when f.campo = 'formato' then (v.formato = f.valore) = (f.verso = 'si') end, true)
 $$;
 
 -- I video nuovi di un canale. La prima volta entrano gli ultimi 5 che passano le regole, poi solo quelli usciti da allora.
--- Chi resta fuori si segna come tolto, così non lo si richiede ogni ora.
+-- Chi resta fuori si segna come tolto, col perché, così non lo si richiede ogni ora e lo si può far entrare a mano.
 create or replace function public.controlla_canale(p_canale text, p_primi boolean default false) returns int
 language plpgsql security definer set search_path = '' as $$
-declare dati jsonb; nuovi text[]; v text; c public.canali; dentro int := 0; entrati int := 0;
+declare dati jsonb; nuovi text[]; v text; f text; c public.canali; entrati int := 0; aspetta boolean;
 begin
   select * into c from public.canali where id = p_canale;
   dati := public.yt('playlistItems', jsonb_build_object('part', 'contentDetails', 'playlistId', 'UU' || substr(p_canale, 3), 'maxResults', case when p_primi then '25' else '15' end));
@@ -144,15 +144,15 @@ begin
       and not exists (select 1 from public.video x where x.id = e #>> '{contentDetails,videoId}' and x.origine <> 'consiglio');
   update public.canali set problema = case when jsonb_array_length(dati -> 'items') = 0 then 'vuoto' end where id = p_canale;
   if nuovi is null then return 0; end if;
-  if c.quanti > 0 then
-    select count(*) into dentro from public.video x, public.impostazioni i where x.canale = p_canale and x.origine = 'canale' and not x.tolto and not x.id = any (nuovi)
-      and x.entrato >= date_trunc(case c.ogni when 'giorno' then 'day' when 'mese' then 'month' else 'week' end, now() at time zone i.fuso) at time zone i.fuso;
-  end if;
+  -- Per decidere servono i temi, che calcola la pagina.
+  aspetta := (c.quanti > 0 and not p_primi) or exists (select 1 from public.filtri x where x.campo = 'interesse' and x.valore <> '' and (x.canale is null or x.canale = p_canale));
   perform public.prendi_video(nuovi, 'canale');
   for v in select x.id from public.video x where x.id = any (nuovi) and not x.tolto order by case when p_primi then -1 else 1 end * extract(epoch from x.pubblicato) loop
-    if public.passa(v) and (case when p_primi then entrati < 5 else c.quanti = 0 or dentro + entrati < c.quanti end) then entrati := entrati + 1;
+    f := public.fermato_da(v);
+    if f is null and aspetta then update public.video set tolto = true, fuori = case when p_primi then 'primi' else 'attesa' end where id = v;
+    elsif f is null and (not p_primi or entrati < 5) then entrati := entrati + 1;
     elsif p_primi then delete from public.video x where x.id = v and not exists (select 1 from public.visioni s where s.video = v) and not exists (select 1 from public.playlist_video p where p.video = v);
-    else update public.video set tolto = true where id = v; end if;
+    else update public.video set tolto = true, fuori = f where id = v; end if;
   end loop;
   return entrati;
 end $$;
@@ -313,7 +313,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform public.solo_io();
   if public.prendi_video(array[p_id], 'singolo') = 0 then return false; end if;
-  update public.video set tolto = false, archivio = null, entrato = now(), origine = case when origine = 'consiglio' then 'singolo' else origine end where id = p_id;   -- chiesto a mano: torna in cima
+  update public.video set tolto = false, fuori = null, archivio = null, entrato = now(), origine = case when origine = 'consiglio' or fuori is not null then 'singolo' else origine end where id = p_id;   -- chiesto a mano: torna in cima
   return true;
 end $$;
 
@@ -333,7 +333,7 @@ end $$;
 
 revoke execute on function public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
-  public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
+  public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
 grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
 

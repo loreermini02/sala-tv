@@ -44,7 +44,7 @@ export default {
 "fai-da-te": 0.80208,
 "lingue": 0.78462,
 "cronaca-nera": 0.7967,
-"comicita": 0.79395,
+"comicita": 0.7873,
 "attualita": 0.80141,
 "ingegneria": 0.77066,
 "elettronica": 0.78961,
@@ -63,7 +63,10 @@ export default {
 "montagna-e-sport-invernali": 0.79296,
 "sport-da-combattimento": 0.79221,
 "motociclismo": 0.79391,
-"podcast-e-interviste": 0.78232
+"podcast-e-interviste": 0.78232,
+"sfide-ed-esperimenti": 0.8162,
+"vlog-e-vita-quotidiana": 0.8223,
+"streamer-e-reaction": 0.8078
 },
 "scarto": 0.02155,
 "mediaTitoli": {
@@ -110,7 +113,7 @@ export default {
 "fai-da-te": 0.80479,
 "lingue": 0.78774,
 "cronaca-nera": 0.80088,
-"comicita": 0.79617,
+"comicita": 0.7882,
 "attualita": 0.80047,
 "ingegneria": 0.77155,
 "elettronica": 0.79039,
@@ -129,7 +132,10 @@ export default {
 "montagna-e-sport-invernali": 0.7936,
 "sport-da-combattimento": 0.79333,
 "motociclismo": 0.79706,
-"podcast-e-interviste": 0.77805
+"podcast-e-interviste": 0.77805,
+"sfide-ed-esperimenti": 0.8216,
+"vlog-e-vita-quotidiana": 0.8243,
+"streamer-e-reaction": 0.8072
 },
 "scartoTitoli": 0.01795,
 "parole": {
@@ -448,5 +454,9 @@ export default {
 "podcast-e-interviste": [
 "podcast e interviste"
 ]
-}
+},
+// Temi che si riconoscono dal formato e non dall'argomento: contano queste parole, ma solo nei titoli, e pesano molto di più.
+"formati": {"sfide-ed-esperimenti": ["sfida", "sfide", "sfido", "sfidato", "challenge", "challenges", "24 ore", "24h", "48 ore", "72 ore", "100 ore", "24 hours", "48 hours", "100 hours", "per una settimana", "per 7 giorni", "per 30 giorni", "for a week", "for 7 days", "for 30 days", "for 100 days", "ho provato", "ho provato a", "provo", "ho mangiato solo", "ho speso", "i tried", "we tried", "trying the", "i survived", "surviving", "survive", "sopravvivere", "sopravvivo", "last to", "ultimo che", "i spent", "we spent", "overnight", "esperimento sociale", "social experiment", "world s largest", "world s biggest", "world s hardest", "world s most", "world s strictest", "piu grande del mondo", "piu costoso", "piu folle", "piu estremo", "hide seek", "nascondino"],
+"vlog-e-vita-quotidiana": ["vlog", "vlogs", "vlogmas", "weekly vlog", "my life", "la mia giornata", "la mia routine", "la mia settimana", "my routine", "my day", "morning routine", "night routine", "la mia vita", "vita quotidiana", "giornata tipo", "apartment tour", "house tour", "room tour", "casa nuova", "moving into", "moving to", "moving out", "i moved", "trasloco", "mi trasferisco", "my honest", "grwm", "spend the day", "una giornata con"],
+"streamer-e-reaction": ["streamer", "streamers", "twitch", "reaction", "reactions", "reagisce", "reagisco", "reagiamo", "reagire", "reagendo", "reazione a", "reacts", "reacting", "react to", "in live", "live con", "irl", "just chatting"]}
 };

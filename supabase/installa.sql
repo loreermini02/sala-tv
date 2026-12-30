@@ -59,9 +59,10 @@ create table if not exists public.canali (
 create table if not exists public.filtri (
   id uuid primary key default gen_random_uuid(),
   canale text references public.canali on delete cascade,
-  campo text not null check (campo in ('titolo', 'durata', 'lingua', 'formato')),
+  campo text not null check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse')),
   verso text not null,
-  valore text not null,
+  valore text not null,                      -- per l'interesse: i temi, separati da una virgola
+  quota smallint not null default 40 check (quota between 5 and 100),   -- per l'interesse: da che percentuale conta
   check ((campo = 'durata' and verso in ('piu', 'meno')) or (campo <> 'durata' and verso in ('si', 'no')))
 );
 
@@ -94,6 +95,7 @@ create table if not exists public.video (
   entrato timestamptz not null default now(),
   archivio text check (archivio in ('archiviato', 'tenuto')),   -- scelta a mano; vuoto: decide la regola a tempo
   tolto boolean not null default false,
+  fuori text,                                -- perché non è entrato: vedi il controllo più sotto. Chi è fuori è anche "tolto"
   temi jsonb check (public.somma_cento(temi)),   -- vuoto: ancora da valutare
   impronta bytea check (octet_length(impronta) = 384),   -- come il modello "vede" il video
   modello text,                              -- con quale modello, per rifare i conti se cambia
@@ -241,6 +243,13 @@ create or replace function public.oggi_sala() returns date
 language sql stable security definer set search_path = '' as $$ select (now() at time zone public.fuso_sala())::date $$;
 
 alter table public.consigli add column if not exists giorno date not null default public.oggi_sala();   -- la lista di un giorno resta quella fino a domani
+-- Le regole che guardano i temi, e un massimo di video per canale, le decide la pagina quando ha calcolato i temi. Fino ad allora un video aspetta fuori:
+-- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
+alter table public.filtri add column if not exists quota smallint not null default 40 check (quota between 5 and 100), drop constraint if exists filtri_campo_check;
+alter table public.filtri add constraint filtri_campo_check check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse'));
+alter table public.video add column if not exists fuori text, drop constraint if exists fuori_perche;
+alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'limite', 'superato'));
+create index if not exists video_fuori on public.video (canale) where fuori is not null;
 alter table public.consigli add column if not exists perche jsonb;   -- { simile: il video finito a cui somiglia, canale, durata }
 create index if not exists consigli_giorno on public.consigli (giorno);
 
@@ -395,7 +404,7 @@ grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cen
   public.segna(text, uuid[], uuid[], int, int, uuid, date), public.guarda_qui(uuid), public.salva_chiave_youtube(text), public.salva_temi(jsonb) to authenticated;
 grant execute on function public.versione_sala() to anon, authenticated;
 commit;
--- I 63 temi della lista fissa.
+-- I 66 temi della lista fissa.
 insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('ai', 'AI', 'Tecnologia', 'intelligenza artificiale, modelli linguistici, machine learning', 1),
   ('programmazione', 'Programmazione', 'Tecnologia', 'programmazione, codice, sviluppo software', 2),
@@ -450,7 +459,7 @@ insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('design', 'Design', 'Cultura e tempo libero', 'design, grafica, oggetti', 51),
   ('architettura-e-casa', 'Architettura e casa', 'Cultura e tempo libero', 'architettura, arredamento, casa', 52),
   ('fotografia', 'Fotografia', 'Cultura e tempo libero', 'fotografia, macchine fotografiche', 53),
-  ('comicita', 'Comicità', 'Cultura e tempo libero', 'comicità, stand-up, sketch, intrattenimento', 54),
+  ('comicita', 'Comicità', 'Cultura e tempo libero', 'comicità, stand-up, sketch', 54),
   ('podcast-e-interviste', 'Podcast e interviste', 'Cultura e tempo libero', 'interviste e conversazioni con ospiti', 55),
   ('cucina', 'Cucina', 'Cultura e tempo libero', 'cucina, ricette, cibo', 56),
   ('alimentazione', 'Alimentazione', 'Cultura e tempo libero', 'alimentazione, nutrizione, dieta', 57),
@@ -459,7 +468,10 @@ insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('fai-da-te', 'Fai da te', 'Cultura e tempo libero', 'fai da te, falegnameria, costruire oggetti', 60),
   ('moda-e-bellezza', 'Moda e bellezza', 'Cultura e tempo libero', 'moda, stile, trucco', 61),
   ('scacchi-e-giochi-da-tavolo', 'Scacchi e giochi da tavolo', 'Cultura e tempo libero', 'scacchi, giochi da tavolo, carte', 62),
-  ('lingue', 'Lingue', 'Cultura e tempo libero', 'imparare le lingue straniere', 63)
+  ('lingue', 'Lingue', 'Cultura e tempo libero', 'imparare le lingue straniere', 63),
+  ('sfide-ed-esperimenti', 'Sfide ed esperimenti', 'Intrattenimento', 'HO PROVATO per 24 ORE: sfida folle! I spent 24 hours, last one to leave wins $10,000', 64),
+  ('vlog-e-vita-quotidiana', 'Vlog e vita quotidiana', 'Intrattenimento', 'week in my life vlog, moving into my new apartment, la mia routine e come sto davvero', 65),
+  ('streamer-e-reaction', 'Streamer e reaction', 'Intrattenimento', 'reaction: lo streamer reagisce in live, Twitch clips, best of Twitch', 66)
 on conflict (id) do update set nome = excluded.nome, gruppo = excluded.gruppo, descrizione = excluded.descrizione, ordine = excluded.ordine;
 -- ─── Ricerca dei video in cloud ───
 -- Gira dentro il database: nessun server, nessun altro programma. Usa la chiave di YouTube di chi possiede la Sala.
@@ -580,10 +592,10 @@ end $$;
 create or replace function public.parole_di(p text) returns text language sql immutable set search_path = '' as
 $$ select btrim(regexp_replace(translate(lower(p), 'àáâäèéêëìíîïòóôöùúûüçñ', 'aaaaeeeeiiiioooouuuucn'), '[^a-z0-9]+', ' ', 'g')) $$;
 
-create or replace function public.passa(p_video text) returns boolean
+drop function if exists public.passa(text);
+create or replace function public.fermato_da(p_video text) returns text
 language sql stable security definer set search_path = '' as $$
-  select not exists (
-    select 1 from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
+  select min(f.campo) from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
       -- Una parola corta (AI) vale solo intera, una lunga anche come inizio (stampa, stampante).
       left join lateral (select count(*) n, coalesce(bool_or(strpos(' ' || public.parole_di(v.titolo) || ' ', ' ' || p || case when length(p) <= 3 then ' ' else '' end) > 0), false) si
         from (select public.parole_di(x) p from unnest(string_to_array(f.valore, ',')) x) q where p <> '') t on f.campo = 'titolo'
@@ -591,14 +603,14 @@ language sql stable security definer set search_path = '' as $$
       when f.campo = 'titolo' then t.n = 0 or t.si = (f.verso = 'si')
       when f.campo = 'durata' then case when f.valore ~ '^[1-9][0-9]{0,3}$' then case f.verso when 'piu' then v.durata > f.valore::int * 60 else v.durata < f.valore::int * 60 end end
       when f.campo = 'lingua' then (v.lingua = f.valore) = (f.verso = 'si')
-      else (v.formato = f.valore) = (f.verso = 'si') end, true))
+      when f.campo = 'formato' then (v.formato = f.valore) = (f.verso = 'si') end, true)
 $$;
 
 -- I video nuovi di un canale. La prima volta entrano gli ultimi 5 che passano le regole, poi solo quelli usciti da allora.
--- Chi resta fuori si segna come tolto, così non lo si richiede ogni ora.
+-- Chi resta fuori si segna come tolto, col perché, così non lo si richiede ogni ora e lo si può far entrare a mano.
 create or replace function public.controlla_canale(p_canale text, p_primi boolean default false) returns int
 language plpgsql security definer set search_path = '' as $$
-declare dati jsonb; nuovi text[]; v text; c public.canali; dentro int := 0; entrati int := 0;
+declare dati jsonb; nuovi text[]; v text; f text; c public.canali; entrati int := 0; aspetta boolean;
 begin
   select * into c from public.canali where id = p_canale;
   dati := public.yt('playlistItems', jsonb_build_object('part', 'contentDetails', 'playlistId', 'UU' || substr(p_canale, 3), 'maxResults', case when p_primi then '25' else '15' end));
@@ -607,15 +619,15 @@ begin
       and not exists (select 1 from public.video x where x.id = e #>> '{contentDetails,videoId}' and x.origine <> 'consiglio');
   update public.canali set problema = case when jsonb_array_length(dati -> 'items') = 0 then 'vuoto' end where id = p_canale;
   if nuovi is null then return 0; end if;
-  if c.quanti > 0 then
-    select count(*) into dentro from public.video x, public.impostazioni i where x.canale = p_canale and x.origine = 'canale' and not x.tolto and not x.id = any (nuovi)
-      and x.entrato >= date_trunc(case c.ogni when 'giorno' then 'day' when 'mese' then 'month' else 'week' end, now() at time zone i.fuso) at time zone i.fuso;
-  end if;
+  -- Per decidere servono i temi, che calcola la pagina.
+  aspetta := (c.quanti > 0 and not p_primi) or exists (select 1 from public.filtri x where x.campo = 'interesse' and x.valore <> '' and (x.canale is null or x.canale = p_canale));
   perform public.prendi_video(nuovi, 'canale');
   for v in select x.id from public.video x where x.id = any (nuovi) and not x.tolto order by case when p_primi then -1 else 1 end * extract(epoch from x.pubblicato) loop
-    if public.passa(v) and (case when p_primi then entrati < 5 else c.quanti = 0 or dentro + entrati < c.quanti end) then entrati := entrati + 1;
+    f := public.fermato_da(v);
+    if f is null and aspetta then update public.video set tolto = true, fuori = case when p_primi then 'primi' else 'attesa' end where id = v;
+    elsif f is null and (not p_primi or entrati < 5) then entrati := entrati + 1;
     elsif p_primi then delete from public.video x where x.id = v and not exists (select 1 from public.visioni s where s.video = v) and not exists (select 1 from public.playlist_video p where p.video = v);
-    else update public.video set tolto = true where id = v; end if;
+    else update public.video set tolto = true, fuori = f where id = v; end if;
   end loop;
   return entrati;
 end $$;
@@ -776,7 +788,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform public.solo_io();
   if public.prendi_video(array[p_id], 'singolo') = 0 then return false; end if;
-  update public.video set tolto = false, archivio = null, entrato = now(), origine = case when origine = 'consiglio' then 'singolo' else origine end where id = p_id;   -- chiesto a mano: torna in cima
+  update public.video set tolto = false, fuori = null, archivio = null, entrato = now(), origine = case when origine = 'consiglio' or fuori is not null then 'singolo' else origine end where id = p_id;   -- chiesto a mano: torna in cima
   return true;
 end $$;
 
@@ -796,7 +808,7 @@ end $$;
 
 revoke execute on function public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
-  public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
+  public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
 grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
 
@@ -868,14 +880,17 @@ update public.temi t set cerca = jsonb_build_object('it', x.it, 'en', x.en, 'es'
   ('fai-da-te', 'fai da te falegnameria', 'diy woodworking', 'bricolaje carpintería', 'bricolage menuiserie', 'heimwerken holz', 'faça você mesmo marcenaria', 'klussen houtbewerking', 'majsterkowanie stolarka', 'bricolaj tâmplărie', 'своими руками столярка', 'diy 木工', '목공 diy'),
   ('moda-e-bellezza', 'moda stile', 'fashion style', 'moda estilo', 'mode style', 'mode stil', 'moda estilo', 'mode stijl', 'moda styl', 'modă stil', 'мода стиль', 'ファッション 着こなし', '패션 스타일'),
   ('scacchi-e-giochi-da-tavolo', 'scacchi giochi da tavolo', 'chess board games', 'ajedrez juegos de mesa', 'échecs jeux de société', 'schach brettspiele', 'xadrez jogos de tabuleiro', 'schaken bordspellen', 'szachy gry planszowe', 'șah jocuri de societate', 'шахматы настольные игры', 'チェス ボードゲーム', '체스 보드게임'),
-  ('lingue', 'imparare le lingue', 'language learning', 'aprender idiomas', 'apprendre les langues', 'sprachen lernen', 'aprender idiomas', 'talen leren', 'nauka języków', 'învățarea limbilor străine', 'изучение языков', '語学 学習', '외국어 공부')
+  ('lingue', 'imparare le lingue', 'language learning', 'aprender idiomas', 'apprendre les langues', 'sprachen lernen', 'aprender idiomas', 'talen leren', 'nauka języków', 'învățarea limbilor străine', 'изучение языков', '語学 学習', '외국어 공부'),
+  ('sfide-ed-esperimenti', 'sfida 24 ore', '24 hour challenge', 'reto 24 horas', 'défi 24 heures', '24 stunden challenge', 'desafio 24 horas', '24 uur challenge', 'wyzwanie 24 godziny', 'provocare 24 de ore', 'челлендж 24 часа', '24時間 チャレンジ', '24시간 챌린지'),
+  ('vlog-e-vita-quotidiana', 'vlog vita quotidiana', 'day in my life vlog', 'vlog un día en mi vida', 'vlog une journée dans ma vie', 'vlog mein alltag', 'vlog um dia na minha vida', 'vlog dag uit mijn leven', 'vlog dzień z życia', 'vlog o zi din viața mea', 'влог один день из жизни', '日常 vlog', '일상 브이로그'),
+  ('streamer-e-reaction', 'streamer reaction', 'streamer reacts', 'streamer reacciona', 'streamer réagit', 'streamer reagiert', 'streamer reage', 'streamer reageert', 'streamer reaguje', 'streamer reacționează', 'стример реакция', '配信者 リアクション', '스트리머 반응')
 ) x(id, it, en, es, fr, de, pt, nl, pl, ro, ru, ja, ko) where x.id = t.id;
 -- Controlli finali: il risultato è la tabella che appare sotto.
 create or replace function pg_temp.prova(q text) returns text language plpgsql as $$
 declare r text;
 begin execute q into r; return r; exception when others then return 'errore: ' || left(sqlerrm, 120); end $$;
 select * from (values
-  (1, 'Temi (63)', pg_temp.prova('select count(*)::text from public.temi')),
+  (1, 'Temi (66)', pg_temp.prova('select count(*)::text from public.temi')),
   (2, 'Tabelle della Sala protette (16 su 16)', pg_temp.prova($q$select count(*) filter (where c.relrowsecurity) || ' su ' || count(*) from pg_class c join pg_policy p on p.polrelid = c.oid where p.polname = 'solo_mia'$q$)),
   (3, 'Chiave di YouTube nella cassaforte', pg_temp.prova($q$select case when exists (select 1 from vault.secrets where name = 'sala_youtube') then 'c''è' else 'manca' end$q$)),
   (4, 'Risposta di YouTube con la tua chiave', pg_temp.prova($q$select 'canale letto: ' || (public.yt('channels', '{"part": "snippet", "forHandle": "@veritasium"}') #>> '{items,0,snippet,title}')$q$)),

@@ -59,9 +59,10 @@ create table if not exists public.canali (
 create table if not exists public.filtri (
   id uuid primary key default gen_random_uuid(),
   canale text references public.canali on delete cascade,
-  campo text not null check (campo in ('titolo', 'durata', 'lingua', 'formato')),
+  campo text not null check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse')),
   verso text not null,
-  valore text not null,
+  valore text not null,                      -- per l'interesse: i temi, separati da una virgola
+  quota smallint not null default 40 check (quota between 5 and 100),   -- per l'interesse: da che percentuale conta
   check ((campo = 'durata' and verso in ('piu', 'meno')) or (campo <> 'durata' and verso in ('si', 'no')))
 );
 
@@ -94,6 +95,7 @@ create table if not exists public.video (
   entrato timestamptz not null default now(),
   archivio text check (archivio in ('archiviato', 'tenuto')),   -- scelta a mano; vuoto: decide la regola a tempo
   tolto boolean not null default false,
+  fuori text,                                -- perché non è entrato: vedi il controllo più sotto. Chi è fuori è anche "tolto"
   temi jsonb check (public.somma_cento(temi)),   -- vuoto: ancora da valutare
   impronta bytea check (octet_length(impronta) = 384),   -- come il modello "vede" il video
   modello text,                              -- con quale modello, per rifare i conti se cambia
@@ -241,6 +243,13 @@ create or replace function public.oggi_sala() returns date
 language sql stable security definer set search_path = '' as $$ select (now() at time zone public.fuso_sala())::date $$;
 
 alter table public.consigli add column if not exists giorno date not null default public.oggi_sala();   -- la lista di un giorno resta quella fino a domani
+-- Le regole che guardano i temi, e un massimo di video per canale, le decide la pagina quando ha calcolato i temi. Fino ad allora un video aspetta fuori:
+-- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
+alter table public.filtri add column if not exists quota smallint not null default 40 check (quota between 5 and 100), drop constraint if exists filtri_campo_check;
+alter table public.filtri add constraint filtri_campo_check check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse'));
+alter table public.video add column if not exists fuori text, drop constraint if exists fuori_perche;
+alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'limite', 'superato'));
+create index if not exists video_fuori on public.video (canale) where fuori is not null;
 alter table public.consigli add column if not exists perche jsonb;   -- { simile: il video finito a cui somiglia, canale, durata }
 create index if not exists consigli_giorno on public.consigli (giorno);
 

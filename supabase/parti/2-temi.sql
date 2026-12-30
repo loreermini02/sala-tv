@@ -1,4 +1,4 @@
--- I 63 temi della lista fissa.
+-- I 66 temi della lista fissa.
 insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('ai', 'AI', 'Tecnologia', 'intelligenza artificiale, modelli linguistici, machine learning', 1),
   ('programmazione', 'Programmazione', 'Tecnologia', 'programmazione, codice, sviluppo software', 2),
@@ -53,7 +53,7 @@ insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('design', 'Design', 'Cultura e tempo libero', 'design, grafica, oggetti', 51),
   ('architettura-e-casa', 'Architettura e casa', 'Cultura e tempo libero', 'architettura, arredamento, casa', 52),
   ('fotografia', 'Fotografia', 'Cultura e tempo libero', 'fotografia, macchine fotografiche', 53),
-  ('comicita', 'Comicità', 'Cultura e tempo libero', 'comicità, stand-up, sketch, intrattenimento', 54),
+  ('comicita', 'Comicità', 'Cultura e tempo libero', 'comicità, stand-up, sketch', 54),
   ('podcast-e-interviste', 'Podcast e interviste', 'Cultura e tempo libero', 'interviste e conversazioni con ospiti', 55),
   ('cucina', 'Cucina', 'Cultura e tempo libero', 'cucina, ricette, cibo', 56),
   ('alimentazione', 'Alimentazione', 'Cultura e tempo libero', 'alimentazione, nutrizione, dieta', 57),
@@ -62,5 +62,8 @@ insert into public.temi (id, nome, gruppo, descrizione, ordine) values
   ('fai-da-te', 'Fai da te', 'Cultura e tempo libero', 'fai da te, falegnameria, costruire oggetti', 60),
   ('moda-e-bellezza', 'Moda e bellezza', 'Cultura e tempo libero', 'moda, stile, trucco', 61),
   ('scacchi-e-giochi-da-tavolo', 'Scacchi e giochi da tavolo', 'Cultura e tempo libero', 'scacchi, giochi da tavolo, carte', 62),
-  ('lingue', 'Lingue', 'Cultura e tempo libero', 'imparare le lingue straniere', 63)
+  ('lingue', 'Lingue', 'Cultura e tempo libero', 'imparare le lingue straniere', 63),
+  ('sfide-ed-esperimenti', 'Sfide ed esperimenti', 'Intrattenimento', 'HO PROVATO per 24 ORE: sfida folle! I spent 24 hours, last one to leave wins $10,000', 64),
+  ('vlog-e-vita-quotidiana', 'Vlog e vita quotidiana', 'Intrattenimento', 'week in my life vlog, moving into my new apartment, la mia routine e come sto davvero', 65),
+  ('streamer-e-reaction', 'Streamer e reaction', 'Intrattenimento', 'reaction: lo streamer reagisce in live, Twitch clips, best of Twitch', 66)
 on conflict (id) do update set nome = excluded.nome, gruppo = excluded.gruppo, descrizione = excluded.descrizione, ordine = excluded.ordine;

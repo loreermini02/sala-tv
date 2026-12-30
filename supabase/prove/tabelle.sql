@@ -13,7 +13,7 @@ create function vault.update_secret(i uuid, s text) returns void language sql as
 create function pg_temp.ok(n text, x boolean) returns void language plpgsql as $$ begin raise notice '%  %', case when x then 'ok    ' else 'ERRORE' end, n; end $$;
 create function pg_temp.rifiuta(n text, q text) returns void language plpgsql as $$ begin execute q; raise notice 'ERRORE  %', n; exception when others then raise notice 'ok      % (%)', n, left(sqlerrm, 70); end $$;
 \o /dev/null
-select pg_temp.ok('63 temi', (select count(*) = 63 from temi));
+select pg_temp.ok('66 temi', (select count(*) = 66 from temi));
 select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'));
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');

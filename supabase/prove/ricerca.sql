@@ -49,7 +49,7 @@ end $$;
 create function pg_temp.ok(n text, x boolean) returns void language plpgsql as $$ begin raise notice '%  %', case when x then 'ok    ' else 'ERRORE' end, n; end $$;
 create function pg_temp.rifiuta(n text, q text, come text default '') returns void language plpgsql as $$ begin execute q; raise notice 'ERRORE  %', n; exception when others then raise notice '%  % (%)', case when sqlerrm like '%' || come || '%' then 'ok    ' else 'ERRORE' end, n, left(sqlerrm, 60); end $$;
 \o /dev/null
-select pg_temp.ok('tutti i temi hanno parole da cercare in dodici lingue', (select count(*) = 63 from temi where cerca ?& '{it,en,es,fr,de,pt,nl,pl,ro,ru,ja,ko}' and not exists (select 1 from jsonb_each_text(cerca) where value = '')));
+select pg_temp.ok('tutti i temi hanno parole da cercare in dodici lingue', (select count(*) = 66 from temi where cerca ?& '{it,en,es,fr,de,pt,nl,pl,ro,ru,ja,ko}' and not exists (select 1 from jsonb_each_text(cerca) where value = '')));
 select pg_temp.ok('riconosce la lingua dal testo', lingua_di('Come funziona la borsa e perché non è per tutti: ecco gli errori della gente') = 'it' and lingua_di('How the stock market works and why you should care about it') = 'en'
   and lingua_di('Cómo funciona la bolsa y por qué es para todos los que ahorran') = 'es' and lingua_di('Comment fonctionne la bourse et pourquoi les Français ne sont pas dans le marché') = 'fr'
   and lingua_di('Wie die Börse funktioniert und warum das nicht für jeden ist') = 'de' and lingua_di('Como funciona a bolsa e por que não é para todos os que poupam em casa') = 'pt'
@@ -93,14 +93,29 @@ select pg_temp.ok('regola ancora vuota: entra', pg_temp.entra('titolo', 'si', ' 
 select pg_temp.ok('durata', pg_temp.entra('durata', 'piu', '62') and not pg_temp.entra('durata', 'piu', '63') and not pg_temp.entra('durata', 'meno', '60') and pg_temp.entra('durata', 'meno', '90'));
 select pg_temp.ok('lingua e formato', pg_temp.entra('lingua', 'si', 'it') and not pg_temp.entra('lingua', 'si', 'en') and pg_temp.entra('formato', 'no', 'short') and not pg_temp.entra('formato', 'si', 'diretta'));
 select pg_temp.ok('chi resta fuori non si richiede ogni ora', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 0);
+select pg_temp.ok('chi resta fuori dice perché', (select tolto and fuori = 'formato' from video where id = 'aaaaaaaaa07'));
+-- Con un massimo, o con una regola sull'interesse, decide la pagina quando sa di cosa parlano: intanto si aspetta fuori.
 delete from filtri; delete from video where id = 'aaaaaaaaa07'; update canali set quanti = 5, ogni = 'mese' where seguito;
-select pg_temp.ok('limite di video: oltre non entra', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 0);
-select pg_temp.ok('limite di video: resta segnato come tolto', (select tolto from video where id = 'aaaaaaaaa07'));
-delete from video where id = 'aaaaaaaaa07'; update canali set quanti = 6 where seguito;
-select pg_temp.ok('limite di video: entro il limite entra', controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa') = 1);
+select controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa');
+select pg_temp.ok('con un massimo si aspetta fuori', (select tolto and fuori = 'attesa' from video where id = 'aaaaaaaaa07'));
+select pg_temp.entra('durata', 'piu', '63');
+select pg_temp.ok('con un massimo le altre regole valgono subito', (select fuori = 'durata' from video where id = 'aaaaaaaaa07'));
+update canali set quanti = 0 where seguito;
+select pg_temp.entra('interesse', 'si', 'storia,economia');
+select pg_temp.ok('una regola sull''interesse aspetta i temi', (select fuori = 'attesa' from video where id = 'aaaaaaaaa07') and (select quota = 40 from filtri));
+select pg_temp.ok('una regola sull''interesse senza temi scelti non ferma nessuno', pg_temp.entra('interesse', 'si', ''));
+select pg_temp.rifiuta('chi è fuori è anche tolto', $$update video set fuori = 'limite' where id = 'aaaaaaaaa07'$$, 'fuori_perche');
+delete from filtri; delete from video where canale = 'UCaaaaaaaaaaaaaaaaaaaaaa'; insert into filtri (campo, verso, valore) values ('interesse', 'no', 'storia');
+select controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa', true);
+select pg_temp.ok('i primi di un canale aspettano tutti insieme', (select count(*) > 5 and bool_and(tolto and fuori = 'primi') from video where canale = 'UCaaaaaaaaaaaaaaaaaaaaaa'));
+delete from filtri; delete from video where canale = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+select controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa', true);
+select pg_temp.ok('senza regole entrano gli ultimi 5 e basta', (select count(*) = 5 from video where canale = 'UCaaaaaaaaaaaaaaaaaaaaaa'));
 update video set tolto = true where id = 'aaaaaaaaa07'; set role authenticated;
 select aggiungi_video('aaaaaaaaa07');
 select pg_temp.ok('un video tolto torna se lo aggiungi a mano', (select not tolto and origine = 'canale' from video where id = 'aaaaaaaaa07'));
+update video set tolto = true, fuori = 'limite' where id = 'aaaaaaaaa07'; select aggiungi_video('aaaaaaaaa07');
+select pg_temp.ok('uno fermato dalle regole, aggiunto a mano, vale come scelto da te', (select not tolto and fuori is null and origine = 'singolo' from video where id = 'aaaaaaaaa07'));
 select pg_temp.ok('cerca subito per un interesse appena acceso', cerca_adesso() = 1);
 select pg_temp.ok('una ricerca per volta', (select count(*) = 1 from ricerche where tipo = 'consigli'));
 select pg_temp.ok('titoli dei canali non seguiti', titoli_adesso() = 1);
@@ -119,9 +134,9 @@ delete from ricerche where tema in ('economia', 'storia') and lingua = 'it'; ins
 select pg_temp.ok('chi pesa di più si cerca più spesso', (select string_agg(tema, ',') = 'economia' from ricerche where tipo = 'consigli' and lingua = 'it' and parole <> 'prima'));
 update interessi set stato = 'spento' where tema = 'storia'; delete from ricerche where tema = 'storia' or parole = 'prima';
 delete from ricerche where lingua = 'es'; update impostazioni set lingue_consigli = '{it,en}';
-update video set aggiornato = now() - interval '26 days' where id in ('aaaaaaaaa06', 'sssssssss01'); insert into video (id, canale, titolo, origine, aggiornato) values ('rimossooooo', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Sparito', 'canale', now() - interval '26 days');
+update video set aggiornato = now() - interval '26 days' where id in ('aaaaaaaaa05', 'sssssssss01'); insert into video (id, canale, titolo, origine, aggiornato) values ('rimossooooo', 'UCaaaaaaaaaaaaaaaaaaaaaa', 'Sparito', 'canale', now() - interval '26 days');
 select giro_canali();
-select pg_temp.ok('rinfresca i vecchi, segna i rimossi, non cambia origine', (select stato = 'rimosso' from video where id = 'rimossooooo') and (select origine = 'canale' and stato = 'ok' and aggiornato > now() - interval '1 day' from video where id = 'aaaaaaaaa06') and (select origine = 'consiglio' from video where id = 'sssssssss01'));
+select pg_temp.ok('rinfresca i vecchi, segna i rimossi, non cambia origine', (select stato = 'rimosso' from video where id = 'rimossooooo') and (select origine = 'canale' and stato = 'ok' and aggiornato > now() - interval '1 day' from video where id = 'aaaaaaaaa05') and (select origine = 'consiglio' from video where id = 'sssssssss01'));
 update finto set modo = 'finite'; select giro_canali();
 select pg_temp.ok('ricerche finite: lo segna', (select errore_youtube = 'finite' from impostazioni));
 update finto set modo = 'rete'; select giro_canali();
