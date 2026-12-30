@@ -2,7 +2,7 @@
   // Il primo avvio: una cosa per schermata.
   import { sala, VERSIONE } from '../lib/sala.svelte.js';
   import { prova } from '../lib/rete.js';
-  import { conta, maiuscola } from '../lib/testi.js';
+  import { conta, elenco, maiuscola } from '../lib/testi.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
   import Copia from '../pezzi/Copia.svelte';
@@ -10,17 +10,27 @@
   import ChiaveYouTube from '../pezzi/ChiaveYouTube.svelte';
   import Interessi from '../pezzi/Interessi.svelte';
   import CercaCanale from '../pezzi/CercaCanale.svelte';
+  import CaricaCronologia from '../pezzi/CaricaCronologia.svelte';
+  import Effetto from '../pezzi/Effetto.svelte';
   import Importa from '../pezzi/Importa.svelte';
   import Importo from '../pezzi/Importo.svelte';
   import Settimana from '../pezzi/Settimana.svelte';
+  import Analisi from './Analisi.svelte';
+  import { analisi } from '../lib/analisi.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
-  import { GIORNI, daSalvare } from '../lib/orari.js';
+  import { GIORNI, daSalvare, dataTxt } from '../lib/orari.js';
   import { tipoDi } from '../lib/rete.js';
-  const PASSI = 7, SITO = location.origin + location.pathname;
+  const PASSI = 8, SITO = location.origin + location.pathname;
+  // Dalla cronologia (passo 5) si possono già scegliere interessi e canali: quei passi si saltano.
+  let guarda = $state(false), fatti = $state.raw([]);
+  const SCELTI = { 7: 'gli interessi', 8: 'i canali' };
+  const avanti = () => { let n = sala.passo + 1; while (fatti.includes(n)) n++; vai(n); }, dietro = () => { let n = sala.passo - 1; while (fatti.includes(n)) n--; vai(n); };
+  function scelte(s) { guarda = false; if (!s) return vai(5); fatti = [...new Set([...fatti, ...(s.interessi ? [7] : []), ...(s.canali ? [8] : [])])]; vai(6); }
+  $effect(() => { if (sala.passo >= 5) analisi.apri(); });
   let importa = $state(false), gia = $state(false), inviata = $state(false), errore = $state(''), provo = $state(false), cima = $state();
   let url = $state(sala.conf?.url || ''), chiave = $state(sala.conf?.chiave || '');
   const vai = (n) => { sala.passo = n; errore = ''; inviata = importa = false; };
-  $effect(() => { sala.passo; gia; inviata; importa; cima?.scrollTo(0, 0); });
+  $effect(() => { sala.passo; gia; inviata; importa; guarda; cima?.scrollTo(0, 0); });
 
   async function controlla(e) {
     e.preventDefault(); errore = '';
@@ -40,13 +50,13 @@
   // Quando si guarda: si parte da un'ora ogni sera tra le 21 e le 23. Se c'è già qualcosa di scelto, da quello.
   let settimana = $state.raw(null), storto = $state(-1), generale = $derived(tempo.scelte.ora.find((r) => r.generale));
   const limitata = (r) => r.giorni.some((g) => g.pausa || !g.tutto || g.conLimite);
-  $effect(() => { if (sala.passo === 5 && !settimana && generale?.id) settimana = limitata(generale) ? generale.giorni : generale.giorni.map((g) => ({ ...g, tutto: false, fasce: [[1260, 1380]], conLimite: true, limite: 60 })); });
+  $effect(() => { if (sala.passo === 6 && !settimana && generale?.id) settimana = limitata(generale) ? generale.giorni : generale.giorni.map((g) => ({ ...g, tutto: false, fasce: [[1260, 1380]], conLimite: true, limite: 60 })); });
   async function orari(limiti) {
     errore = '';
     if (limiti && storto >= 0) { errore = maiuscola(GIORNI[storto]) + ' ha fasce che si sovrappongono. Correggile per continuare.'; return; }
-    if (!limiti && !limitata(generale)) return vai(6);
+    if (!limiti && !limitata(generale)) return avanti();
     provo = true;
-    try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false })) }) }]); if (!limiti) settimana = null; vai(6); }
+    try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false })) }) }]); if (!limiti) settimana = null; avanti(); }
     catch (x) { errore = tipoDi(x) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvarli. Riprova.'; if (tipoDi(x) === 'cambiata') tempo.sincronizza().catch(() => {}); }
     provo = false;
   }
@@ -59,10 +69,12 @@
     <div><label class="etichetta" for="chiave">Chiave pubblica</label><input id="chiave" class="campo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={chiave} placeholder="sb_publishable_…"></div>
   </div>
 {/snippet}
+{#if guarda}<div class="avvio intera"><Analisi fine={scelte} /></div>
+{:else}
 <div class="avvio" bind:this={cima}>
   <div class="testa"><div class="velo"><div class="colonna">
     {#if sala.passo === 1 && !gia}<div class="marchio">Sala</div>{/if}
-    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && sala.passo !== 5)}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else if (importa) importa = false; else vai(sala.passo - 1); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : 'Passo ' + sala.passo + ' di ' + PASSI}</span></div>
+    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && sala.passo !== 5)}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else if (importa) importa = false; else dietro(); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : sala.passo > PASSI ? 'Fatto' : 'Passo ' + sala.passo + ' di ' + PASSI + (sala.passo === 5 ? ', facoltativo' : '')}</span></div>
     {#if !gia}<div class="tacche" aria-hidden="true">{#each { length: PASSI } as _, i (i)}<span class={{ si: i < sala.passo }}></span>{/each}</div>{/if}
   </div></div></div>
   {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0) + (importa ? 40 : 0)}
@@ -97,13 +109,22 @@
         <li><div><h3>Crea la chiave</h3><div>In Credenziali crea una chiave API e limitala a YouTube Data API v3. Poi incollala qui.</div><div class="campi"><ChiaveYouTube largo testo="Controlla e continua" fatto={() => vai(5)} /></div></div></li>
       </ol>
     {:else if sala.passo === 5}
-      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. Li cambi quando vuoi, in Regole.</p>
-      {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />{/if}
-      <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
+      <h1>Parti da quello che guardi già?</h1><p>Se usi già YouTube, la tua cronologia ti aiuta a scegliere orari, interessi e canali. Se preferisci, li scegli da zero nei prossimi passi.</p>
+      {#if analisi.c}<div class="riquadro offri"><strong>La tua cronologia è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guarda = true; }}>Riapri l’analisi</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
+      {:else}<CaricaCronologia fatto={() => { guarda = true; }} /><div class="piede"><button class="tasto largo" onclick={avanti}>Continua senza</button><div class="nota">Se il file arriva dopo, lo carichi da Regole.</div></div>{/if}
     {:else if sala.passo === 6}
+      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. Li cambi quando vuoi, in Regole.</p>
+      {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />
+        <div class="effetto"><strong>Quanto guarderesti</strong><Effetto r={{ ...generale, giorni: settimana }} carica={() => vai(5)} /></div>{/if}
+      <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
+    {:else if sala.passo === 7}
       <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. Puoi cambiare idea quando vuoi, in Impostazioni.</p>
       <Interessi />
-      <div class="piede fermo">{#if sala.accesi.length}<button class="tasto forte largo" onclick={() => vai(7)}>Continua con {conta(sala.accesi.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={() => vai(7)}>Lo faccio dopo</button>{/if}</div>
+      <div class="piede fermo">{#if sala.miei.length}<button class="tasto forte largo" onclick={avanti}>Continua con {conta(sala.miei.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={avanti}>Lo faccio dopo</button>{/if}</div>
+    {:else if sala.passo > PASSI}
+      <h1>La tua Sala è pronta</h1><p>Dalla cronologia hai già scelto {elenco(fatti.map((n) => SCELTI[n]))}: {fatti.length > 1 ? 'quei passi li ho saltati' : 'quel passo l’ho saltato'}. Puoi cambiare tutto quando vuoi.</p>
+      <Importo />
+      <div class="piede"><button class="tasto forte largo" disabled={sala.importo?.va} onclick={apriSala}>Apri la Sala con {conta(sala.seguiti.length, 'canale', 'canali')}</button></div>
     {:else if importa}<Importa fatto={() => { importa = false; }} />
     {:else}
       <h1>Scegli i primi canali</h1><p>Cercali per nome o incolla il link. Se ne aggiungono altri quando vuoi, in Canali.</p>
@@ -116,8 +137,11 @@
   </div>
   {/key}
 </div>
+{/if}
 <style>
   .avvio { height: 100%; overflow-y: auto; }
+  .intera :global(.pagina) { margin: 0 auto; }
+  .effetto { margin-top: 24px; }
   .testa { background: repeating-linear-gradient(90deg, #4A1439 0, #7E2C66 16px, #5C1A49 30px, #4A1439 40px); }
   .velo { background: rgba(42, 10, 33, .45); border-bottom: 8px solid var(--arancio); color: #fff; }
   .colonna { max-width: 560px; margin: 0 auto; padding: 6px 20px 14px; }

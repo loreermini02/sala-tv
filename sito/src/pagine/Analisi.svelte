@@ -49,7 +49,10 @@
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   const quando = $derived(analisi.dati ? dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) : '');
 
-  function caricata() { if (rotta.da === 'regole') return indietro(); const gia = nuova; nuova = false; if (!fine && rotta.id) history.replaceState(null, '', '#/analisi'); if (gia) sala.avverti('Analisi aggiornata.'); }
+  // gia: ce n'era un'altra. Da una regola si torna lì.
+  let gia = false;
+  $effect(() => { if (nuova) gia = !!analisi.c; });
+  function caricata() { if (gia) sala.avverti('Analisi aggiornata.'); if (rotta.da === 'regole') return indietro(); nuova = false; if (rotta.id) { history.replaceState(null, '', '#/analisi'); rotta.id = ''; } }
   function salva() { const s = analisi.salva(); if (fine) return fine(s); sala.avverti('Salvato nella Sala.'); vai('regole'); }
   async function cancella() { sicuro.close(); await analisi.togli(); sala.avverti('Cronologia cancellata.'); if (fine) fine(null); else vai('regole'); }
 </script>
@@ -125,7 +128,7 @@
   .torte h3 { margin-bottom: 6px; text-align: center; }
   .spiega { margin: 4px 0 16px; max-width: 92ch; }
   .fondo { margin: 28px 0; max-width: 75ch; }
-  .salva { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0 calc(-1 * var(--lato)) -48px; border-image: linear-gradient(#DCC9D6 1px, #fff 1px) fill 0 / 0 / 0 100vw 0 0; padding: 12px var(--lato); }   /* bianca fino al bordo della finestra */
+  .salva { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0 calc(-1 * var(--lato)) -48px; border-image: linear-gradient(#DCC9D6 1px, #fff 1px) fill 0 / 0 / 0 100vw; padding: 12px var(--lato); }   /* bianca fino al bordo della finestra */
   .salva strong { font-weight: 600; }
   .conferma { padding: 24px; }
   .conferma p { margin-top: 8px; }
