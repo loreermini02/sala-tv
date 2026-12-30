@@ -24,6 +24,9 @@ export const LINGUE = { it: 'italiano', en: 'inglese', es: 'spagnolo', fr: 'fran
 const ALTRE = new Intl.DisplayNames('it', { type: 'language' });
 export const lingua = (l) => { try { return LINGUE[l] || ALTRE.of(l); } catch { return l; } };
 
+// Sottotitoli solo nei video in lingua straniera, e solo se li si vuole. Se la lingua non si conosce restano spenti.
+export const conSottotitoli = (lingua, imp) => !!imp.sottotitoli && !!lingua && lingua !== (imp.sottotitoli_lingua || 'it');
+
 // Da un link di YouTube all'identificativo del video. Vuoto: non è il link di un video.
 export function videoDa(testo) {
   const t = testo.trim();

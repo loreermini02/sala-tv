@@ -4,7 +4,7 @@
   import { chiedi, collegata, fai, tab, tipoDi } from '../lib/rete.js';
   import { dispositivo } from '../lib/memoria.js';
   import { preparaPlayer } from '../lib/player.js';
-  import { durata, minuto, quando, lingua } from '../lib/testi.js';
+  import { durata, minuto, quando, lingua, conSottotitoli } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { motivo, tempo as tempoDi } from '../lib/conti.js';
@@ -69,15 +69,24 @@
     let YT;
     try { YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
     if (chiuso || nonPuo) return;
+    scritte = conSottotitoli(v.lingua, sala.imp); zittiti = false;
     const qui = document.createElement('div'); dove.replaceChildren(qui);
     clearTimeout(lento); lento = setTimeout(() => { if (modo === 'carica') modo = 'fermo'; }, 15000);
     p = new YT.Player(qui, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
-      playerVars: { autoplay: 1, start: Math.floor(punto), rel: 0, playsinline: 1, hl: 'it', origin: location.origin, cc_lang_pref: sala.imp.sottotitoli_lingua || 'it', ...(sala.imp.sottotitoli ? { cc_load_policy: 1 } : {}) },
-      events: { onReady: () => { clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onError: ({ data }) => rotto(data) } });
+      playerVars: { autoplay: 1, start: Math.floor(punto), rel: 0, playsinline: 1, hl: 'it', origin: location.origin, ...(scritte ? { cc_load_policy: 1, cc_lang_pref: sala.imp.sottotitoli_lingua || 'it' } : {}) },
+      events: { onReady: () => { if (chiuso) return; clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onApiChange: zitti, onError: ({ data }) => rotto(data) } });
     clearInterval(giro); giro = setInterval(batti, 1000);
+  }
+  // YouTube accende i sottotitoli da solo secondo le preferenze del browser, e non ha un parametro per tenerli spenti: si spengono appena compaiono.
+  // Passati i primi secondi non si toccano più, così chi li vuole li accende dal player.
+  let scritte = false, zittiti = false;
+  function zitti() {
+    if (scritte || punto > inizio + (zittiti ? 4 : 30)) return;
+    try { if (!p?.getOptions?.()?.includes('captions')) return; p.setOption('captions', 'track', {}); p.unloadModule('captions'); zittiti = true; } catch { /* il modulo non è ancora pronto: si riprova al secondo dopo */ }
   }
   function cambia(s) {
     va = s === 1; corre = s === 1 || s === 3;
+    if (s === 1) zitti();
     if (s === 2) manda();
     if (s === 0) { punto = v.durata || p.getDuration(); manda(); modo = 'finito'; finendo = false; clearInterval(giro); p.destroy(); p = null; }
   }
@@ -85,6 +94,7 @@
   function batti() {
     if (!p?.getCurrentTime) return;
     punto = p.getCurrentTime() || punto;
+    zitti();
     if (!iniziato) { iniziato = punto > inizio + 1; nero = !iniziato && modo === 'va' && ++fermoDa >= 12; }
     if (!va) return;
     if (scaduto) finendo = true;

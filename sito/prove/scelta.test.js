@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { impara, daProporre, daCambiare, affinita, scegli } from '../src/lib/scelta.js';
-import { videoDa, durata, minuto, iscritti } from '../src/lib/testi.js';
+import { videoDa, durata, minuto, iscritti, conSottotitoli } from '../src/lib/testi.js';
 
 const INT = [{ tema: 'ai', peso: 'automatico' }, { tema: 'storia', peso: 'automatico' }], IMP = { consigli_al_giorno: 5, consigli_per_canale: 2, consigli_canali: 10, consigli_in_tema: 'normale' };
 const v = (id, canale, temi) => ({ id, canale, temi });
@@ -91,3 +91,10 @@ test('link, durate, iscritti', () => {
   assert.equal(iscritti(1), '1 iscritto'); assert.equal(iscritti(null), 'Iscritti nascosti');
 });
 test('durate vicine all’ora non diventano 60 min', () => { assert.equal(durata(3590), '1 h'); assert.equal(durata(7190), '2 h'); });
+
+test('sottotitoli solo nei video in lingua straniera, e solo se accesi', () => {
+  const su = { sottotitoli: true, sottotitoli_lingua: 'it' }, giu = { ...su, sottotitoli: false };
+  assert.deepEqual(['it', 'en', 'altra', null, undefined, ''].map((l) => conSottotitoli(l, su)), [false, true, true, false, false, false]);
+  assert.deepEqual(['it', 'en', null].map((l) => conSottotitoli(l, giu)), [false, false, false]);
+  assert.equal(conSottotitoli('it', { ...su, sottotitoli_lingua: 'en' }), true);
+});
