@@ -1,7 +1,6 @@
 <script>
   // Importare le iscrizioni di YouTube: come avere il file, poi quali canali tenere. In Canali e nell'ultimo passo del primo avvio.
   import { sala } from '../lib/sala.svelte.js';
-  import { leggiIscrizioni } from '../lib/iscrizioni.js';
   import { piano } from '../lib/testi.js';
   import Icona from './Icona.svelte';
   import Logo from './Logo.svelte';
@@ -10,11 +9,10 @@
   let mancano = $derived((righe || []).filter((r) => !sala.canaleDi.get(r.id)?.seguito).sort((a, b) => a.nome.localeCompare(b.nome, 'it'))), gia = $derived((righe || []).length - mancano.length);
   let visti = $derived(mancano.filter((r) => (' ' + piano(r.nome)).includes(' ' + piano(q).trim()) || piano(r.nome).includes(piano(q).trim()))), tutti = $derived(scelti.size > 0 && scelti.size === mancano.length), n = $derived(scelti.size);
   async function leggi(e) {
-    const f = e.target.files?.[0]; e.target.value = ''; errore = '';
-    if (!f) return;
-    if (/\.zip$/i.test(f.name)) { errore = 'Questo è lo zip intero. Aprilo e scegli il file delle iscrizioni che c’è dentro.'; return; }
-    let l; try { l = leggiIscrizioni(await f.text()); } catch { errore = 'Non riesco a leggere questo file.'; return; }
-    if (!l.length) { errore = 'In questo file non ci sono iscrizioni. Quello giusto finisce con .csv.'; return; }
+    const f = [...e.target.files]; e.target.value = ''; errore = '';
+    if (!f.length) return;
+    let l; try { l = await (await import('../lib/takeout.js')).soloIscrizioni(f); } catch { errore = 'Non riesco a leggere questo file. Forse lo scaricamento si è interrotto.'; return; }
+    if (!l.length) { errore = 'Qui dentro non ci sono iscrizioni. Su Takeout, tra i dati di YouTube, spunta anche quelle.'; return; }
     righe = l; scelti = new Set(); q = '';
   }
   const cambia = (id) => { const s = new Set(scelti); if (!s.delete(id)) s.add(id); scelti = s; };
@@ -25,9 +23,9 @@
   <p>Google ti fa scaricare l’elenco dei canali che segui. Poi scegli tu quali tenere.</p>
   <ol class="passi">
     <li><div><h3>Chiedi l’elenco a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a> togli la spunta a tutto e lascia solo YouTube. Tra i dati di YouTube lascia solo le iscrizioni.</div></div></li>
-    <li><div><h3>Scarica e apri lo zip</h3><div>Google ti scrive un’email quando è pronto. Di solito bastano pochi minuti.</div></div></li>
-    <li><div><h3>Scegli il file delle iscrizioni</h3><div>È quello che finisce con .csv. Resta nella tua Sala.</div>
-      <label class="tasto forte file">Scegli il file<input type="file" accept=".csv,text/csv,.zip" onchange={leggi} class="solo-voce"></label>
+    <li><div><h3>Aspetta l’email</h3><div>Google ti scrive quando è pronto. Di solito bastano pochi minuti.</div></div></li>
+    <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Va bene lo zip così com’è, anche quello della cronologia, o il file .csv.</div>
+      <label class="tasto forte file">Scegli il file<input type="file" multiple accept=".zip,.csv,application/zip,text/csv" onchange={leggi} class="solo-voce"></label>
       {#if errore}<div class="errore" role="alert">{errore}</div>{/if}</div></li>
   </ol>
 {:else}
