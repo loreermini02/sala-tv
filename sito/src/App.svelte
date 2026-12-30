@@ -14,6 +14,7 @@
   import Playlist from './pagine/Playlist.svelte';
   import Foglio from './pezzi/Foglio.svelte';
   import TempoMenu from './pezzi/TempoMenu.svelte';
+  import Uscita from './pezzi/Uscita.svelte';
   import FineTempo from './pezzi/FineTempo.svelte';
   import Avviso from './pezzi/Avviso.svelte';
   import Avvio from './pagine/Avvio.svelte';
@@ -45,6 +46,7 @@
       <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
       <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>
       {#if sala.fase === 'dentro'}<TempoMenu />{/if}
+      <div class="uscita"><Uscita /></div>
     </nav>
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
@@ -73,10 +75,11 @@
   .sala { display: flex; height: 100%; }
   nav { flex: none; width: 208px; display: flex; flex-direction: column; gap: 6px; padding: 22px 14px; background: var(--prugna); color: #F7EAF3; overflow-y: auto; }
   .marchio { padding: 0 12px 20px; font: 700 26px/1.45 var(--titoli); }
-  nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; border-radius: 10px; padding: 0 12px; color: inherit; text-decoration: none; }
-  nav a:hover { background: #4E1A3F; }
+  nav a, nav :global(.esci) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-radius: 10px; padding: 0 12px; color: inherit; text-decoration: none; }
+  nav a:hover, nav :global(.esci:hover) { background: #4E1A3F; }
   nav a[aria-current] { background: #6B2456; }
   .fondo { margin-top: auto; }
+  .uscita { margin-top: 8px; border-top: 1px solid #6B2456; padding-top: 8px; }
   .resto { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #CDB2C4 transparent; }
   .scuro { background: #160811; scrollbar-color: #5C3A4D transparent; }
@@ -91,7 +94,8 @@
     .sala { flex-direction: column-reverse; }
     nav { width: auto; flex-direction: row; justify-content: space-between; padding: 6px; overflow-x: auto; }
     .marchio { display: none; }
-    nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 8px; font-size: 13px; }
-    .fondo { margin: 0; }
+    nav a, nav :global(.esci) { width: auto; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 8px; font-size: 13px; }
+    .fondo, .uscita { margin: 0; }
+    .uscita { border: 0; padding: 0; }
   }
 </style>

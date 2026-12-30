@@ -7,7 +7,7 @@
   import Sottotitoli from '../pezzi/Sottotitoli.svelte';
   import ChiaveYouTube from '../pezzi/ChiaveYouTube.svelte';
   const DOPO = [1, 2, 3, 5, 7, 10, 14, 21, 30, 60, 90, 0];
-  let cambio = $state(false), esco = $state(false);
+  let cambio = $state(false);
   let soglia = $derived(sala.imp.soglia_visto), posto = $derived(Math.max(0, DOPO.indexOf(sala.imp.archivia_dopo)));
 </script>
 <div class="pagina entra">
@@ -26,8 +26,6 @@
       <div class="opzione"><span><strong>Supabase</strong><span class="nota">{sala.conf?.url.replace('https://', '')}</span></span></div>
       <div class="opzione"><span><strong>Chiave di YouTube</strong><span class="nota">Finisce con {sala.imp.chiave_youtube_fine}</span></span><button class="tasto" aria-expanded={cambio} onclick={() => { cambio = !cambio; }}>{cambio ? 'Annulla' : 'Cambia'}</button></div>
       {#if cambio}<div class="riquadro" transition:apre><ChiaveYouTube fatto={() => { cambio = false; sala.avverti('Chiave cambiata.'); sala.rinfresca(true); }} /></div>{/if}
-      <div class="opzione"><span><strong>Esci</strong><span class="nota">Per entrare con altri dati. Canali e video restano nel tuo Supabase.</span></span><button class="tasto" onclick={() => { esco = !esco; }}>{esco ? 'Annulla' : 'Esci'}</button></div>
-      {#if esco}<div class="riquadro fila" transition:apre><span>Esci dalla Sala su questo computer?</span><button class="tasto forte" onclick={() => sala.esci()}>Sì, esci</button></div>{/if}
       <p class="nota sopra">Le percentuali dei temi le calcola la Sala da titolo, descrizione e canale. Non sono dati di YouTube.</p>
     </section>
   </div>

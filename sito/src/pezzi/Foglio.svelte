@@ -18,8 +18,6 @@
   </div>
 </dialog>
 <style>
-  dialog { width: min(460px, calc(100vw - 32px)); max-height: 84vh; border: 0; border-radius: 18px; background: var(--fondo); color: var(--testo); padding: 0; animation: entra .24s var(--curva); }
-  dialog::backdrop { background: rgba(22, 8, 17, .6); }
   .dentro { padding: 18px 20px 26px; }
   .capo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h2 { font-size: 24px; }
