@@ -1,13 +1,14 @@
 // Lo stato di tutta la Sala. Regola: prima si cambia ciò che si vede, poi si salva.
 import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
-import { impara, scegli, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { impara, scegli, inTema, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
 import { tempo } from './tempo.svelte.js';
 import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
-export const VERSIONE = 5;   // le tabelle che questa pagina si aspetta
+export const VERSIONE = 6;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
@@ -38,12 +39,28 @@ class Sala {
   // Ogni video con tutto quello che serve a mostrarlo, calcolato una volta sola.
   schede = $derived.by(() => this.video.map((v) => this.scheda(v)).sort((a, b) => b.ordine - a.ordine));
   perId = $derived(new Map([...this.perTe, ...this.schede].map((v) => [v.id, v])));
-  home = $derived(this.schede.filter((v) => (v.stato === 'nuovo' || v.stato === 'iniziato') && v.catalogo));
+  home = $derived(this.schede.filter((v) => (v.stato === 'nuovo' || v.stato === 'iniziato') && v.catalogo));   // dal più recente
+  // La Home secondo la routine. "punto" è com'erano le cose all'apertura: sfogliando l'ordine non cambia.
+  punto = $state.raw(null);
+  ordine = $state(localStorage.getItem('sala:ordine') === 'recenti' ? 'recenti' : 'routine');
+  ordina(o) { this.ordine = o; localStorage.setItem('sala:ordine', o); }
+  daiCanali = $derived.by(() => {
+    if (this.ordine === 'recenti' || !this.punto) return this.home;
+    const p = new Map(this.home.map((v) => [v.id, casa(v, this.punto)]));
+    return [...this.home].sort((a, b) => p.get(b.id) - p.get(a.id));   // a pari merito resta il più recente
+  });
   riprendi = $derived(this.schede.filter((v) => v.stato === 'iniziato').sort((a, b) => b.ultima - a.ultima));
   visti = $derived(this.schede.filter((v) => v.vista?.visto).sort((a, b) => new Date(b.vista.visto) - new Date(a.vista.visto)));
   archivio = $derived(this.schede.filter((v) => v.stato === 'archivio'));
   perTe = $derived(this.imp.consigli_accesi === false ? [] : this.consigli.filter((c) => c.giorno === this.oggi && c.esito !== 'non_interessa' && c.dati && !this.visioni[c.video]?.visto && this.vale(c))
-    .map((c) => ({ ...this.scheda(c.dati), perTema: c.tema, perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%' })));
+    .map((c) => ({ ...this.scheda(c.dati), perTema: c.tema, perche: this.temaDi.get(c.tema)?.nome + ' ' + (c.dati.temi?.[c.tema] ?? '') + '%', motivo: this.motivo(c.perche) })));
+
+  // Perché questo e non un altro, tra quelli in tema.
+  motivo(p) {
+    if (!p) return '';
+    const pezzi = [p.canale && 'di un canale che finisci spesso', p.simile && 'simile a un video che hai finito', p.durata && (p.canale || p.simile ? 'della durata che finisci di solito' : 'dura quanto i video che finisci di solito')].filter(Boolean);
+    return maiuscola(pezzi.join(', '));
+  }
 
   // Regole, minuti di oggi e ora della Sala stanno in tempo.svelte.js.
   get orario() { return tempo.foto(); }
@@ -55,8 +72,8 @@ class Sala {
 
   // Cosa ha insegnato l'uso: video guardati e "Non mi interessa".
   segnali = $derived([
-    ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => { const x = this.visioni[v.id], q = x.visto ? 1 : Math.min(1, x.guardati / (v.durata || 1)); return { temi: v.temi, forza: q * q, giorni: giorni(x.ultima) }; }),
-    ...this.rifiuti.map((r) => ({ temi: r.dati?.temi, forza: -1, giorni: giorni(r.proposto) }))]);
+    ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => segnale(v, this.visioni[v.id], giorni)),
+    ...this.rifiuti.map((r) => ({ ...r.dati, id: r.video, forza: -1, giorni: giorni(r.proposto) }))]);
   forze = $derived(impara(this.accesi, this.segnali));   // quanto pesa adesso ogni interesse
   parti = $derived(parti(this.forze));
 
@@ -86,8 +103,9 @@ class Sala {
   scheda(v) {
     const vista = this.visioni[v.id], can = this.canaleDi.get(v.canale), top = Object.entries(v.temi || {}).sort((a, b) => b[1] - a[1]), tema = top[0]?.[1] >= 30 ? this.temaDi.get(top[0][0]) : null;   // sotto il 30% la Sala non è sicura e non lo scrive
     const dopo = this.imp.archivia_dopo, vecchio = v.archivio !== 'tenuto' && dopo > 0 && giorni(v.entrato) > dopo;
-    const stato = v.stato !== 'ok' ? 'rotto' : vista?.visto ? 'visto' : vista?.punto > 20 ? 'iniziato' : v.archivio === 'archiviato' || vecchio ? 'archivio' : 'nuovo';
-    return { ...v, guaio: v.stato, stato, vista, tema: tema?.nome, quota: top[0]?.[1], top, tinta: TINTE[tema?.gruppo] || '#6B5264', nome: can?.nome || v.di?.nome || 'Canale', logo: can?.logo || v.di?.logo, seguito: !!can?.seguito,
+    const meta = aMeta(vista), lasciato = meta && giorni(vista.ultima) > LASCIATO;   // iniziato e mai più ripreso: esce da "Da riprendere" e si ritrova in Archivio
+    const stato = v.stato !== 'ok' ? 'rotto' : vista?.visto ? 'visto' : lasciato ? 'archivio' : meta ? 'iniziato' : v.archivio === 'archiviato' || vecchio ? 'archivio' : 'nuovo';
+    return { ...v, guaio: v.stato, stato, vista, meta, tema: tema?.nome, quota: top[0]?.[1], top, tinta: TINTE[tema?.gruppo] || '#6B5264', nome: can?.nome || v.di?.nome || 'Canale', logo: can?.logo || v.di?.logo, seguito: !!can?.seguito,
       catalogo: v.origine === 'singolo' || (v.origine === 'canale' && !!can?.seguito), ordine: +new Date(v.origine === 'singolo' ? v.entrato : v.pubblicato || v.entrato), ultima: vista ? +new Date(vista.ultima) : 0,
       cerca: piano([v.titolo, can?.nome || v.di?.nome, ...top.filter((t) => t[1] >= 20).map((t) => this.temaDi.get(t[0])?.nome)].join(' ')) };
   }
@@ -99,7 +117,7 @@ class Sala {
     if (!this.conf) { if (arrivo.has('access_token')) { history.replaceState(null, '', location.pathname); return this.rompi('altrove'); } this.fase = 'avvio'; return; }
     // Subito quello che c'era l'ultima volta; intanto si chiede il resto.
     const foto = localStorage.getItem(ACCESSO) && await leggi('foto:' + this.conf.url);
-    if (foto) { for (const k of FOTO) if (foto[k] !== undefined) this[k] = foto[k]; if (this.pronta()) this.fase = 'dentro'; }
+    if (foto) { for (const k of FOTO) if (foto[k] !== undefined) this[k] = foto[k]; if (this.pronta()) this.fase = 'dentro'; await this.assesta(false); }
     if (scaduto) return this.rompi('link');
     if (this.internet) await this.collegati(!!foto);   // altrimenti c'è un avviso solo; si riparte da sola quando torna
   }
@@ -154,7 +172,7 @@ class Sala {
     const [ver, imp, temi, interessi, canali, filtri, orario, video, visioni, playlist, consigli, rifiuti, storico] = await Promise.all([
       fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo,descrizione').order('ordine')), chiedi(tab('interessi').select('*')),
       chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)), chiedi(tab('playlist').select('id,nome,v:playlist_video(video,posto)').order('creata')),
-      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi)').eq('esito', 'non_interessa').gte('proposto', da)),
+      chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi,canale,durata)').eq('esito', 'non_interessa').gte('proposto', da)),
       chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
     if (ver < VERSIONE) throw Object.assign(new Error('tabelle'), { codice: 'PGRST202', stato: 404 });
     if (!imp.length) return false;
@@ -165,6 +183,8 @@ class Sala {
     if (altri.length) this.canali = [...canali, ...await chiedi(tab('canali').select('*').in('id', altri))];
     this.riga = imp[0].errore_youtube ? 'yt' + { chiave: 'Chiave', finite: 'Finite', rete: 'Rete' }[imp[0].errore_youtube] : null;
     this.ultima = Date.now();
+    // Si ricordano gli ultimi 60 giorni in cui si è aperta la Sala.
+    if (!document.hidden && !imp[0].aperture.includes(orario.giorno)) this.impostazione({ aperture: [...imp[0].aperture, orario.giorno].sort().slice(-60) });
     this.ricorda();
     return true;
   }
@@ -307,7 +327,13 @@ class Sala {
     if (!this.video.some((y) => y.id === v.id)) { const c = this.consigli.find((y) => y.video === v.id); if (c?.dati) this.video = [c.dati, ...this.video]; }
     return this.salva({ t: 'visioni', a: 'upsert', su: 'video', v: x });
   }
-  archivia(v, si) { const d = { archivio: si ? 'archiviato' : 'tenuto' }; this.modifica(v.id, d); return this.salva({ t: 'video', a: 'update', v: d, dove: { id: v.id } }); }
+  // Rimesso in Home, un video lasciato a metà torna da riprendere: i suoi 14 giorni ricominciano.
+  archivia(v, si) {
+    if (!si && v.meta) { const ultima = new Date().toISOString(); this.visioni = { ...this.visioni, [v.id]: { ...this.visioni[v.id], ultima } }; this.salva({ t: 'visioni', a: 'update', v: { ultima }, dove: { video: v.id } }); }
+    const d = { archivio: si ? 'archiviato' : 'tenuto' }; this.modifica(v.id, d); return this.salva({ t: 'video', a: 'update', v: d, dove: { id: v.id } });
+  }
+  // Il tempo è finito mentre andava: non è un video lasciato a metà.
+  fermato(id) { if (!this.visioni[id]) return; const fermato = new Date().toISOString(); this.visioni = { ...this.visioni, [id]: { ...this.visioni[id], fermato } }; return this.salva({ t: 'visioni', a: 'update', v: { fermato }, dove: { video: id } }); }
   togli(v) {
     const prima = this.video;
     this.video = prima.filter((x) => x.id !== v.id);
@@ -323,6 +349,31 @@ class Sala {
     if (esito === 'non_interessa') this.avverti('Va bene, ne proporrò meno così.', () => this.esito(id, c.esito));
   }
   async aggiungiVideo(id) { const si = await fai('aggiungi_video', { p_id: id }); if (si) { await this.aggiorna(); this.lavora(); } return si; }
+
+  // ─── La routine ───
+  // Le impronte si chiedono una volta sola e restano sul computer.
+  impronte = null;
+  async prendiImpronte(ids, rete = true) {
+    this.impronte ??= new Map(await leggi('impronte') || []);
+    const mancano = rete ? [...new Set(ids)].filter((id) => !this.impronte.has(id)) : [];
+    for (let i = 0; i < mancano.length; i += 100) for (const x of await chiedi(tab('video').select('id,impronta').in('id', mancano.slice(i, i + 100)).not('impronta', 'is', null))) this.impronte.set(x.id, impronta(x.impronta));
+    if (!mancano.length) return;
+    if (this.impronte.size > 1500) this.impronte = new Map([...this.impronte].slice(-1000));
+    await scrivi('impronte', [...this.impronte]);
+  }
+  // I video finiti e lasciati da poco, che servono da confronto.
+  #esempi() { return this.segnali.filter((s) => s.id && s.giorni < 60 && (s.forza > 0.5 || s.forza < 0)).sort((a, b) => a.giorni - b.giorni).slice(0, 60).map((s) => s.id); }
+  // Da rifare solo all'apertura e quando cambia il giorno: poi l'ordine della Home sta fermo.
+  daAssestare = true;
+  async assesta(rete = true) {
+    try {
+      const prima = this.impronte?.size;
+      await this.prendiImpronte([...this.#esempi(), ...this.home.map((v) => v.id)], rete);
+      if (this.daAssestare) this.punto = { ...routine(this.segnali, this.impronte, this.forze), oggi: tempo.giorno, aperture: this.imp.aperture || [], visioni: this.visioni, fuso: tempo.fuso };
+      else if (this.impronte.size !== prima) this.punto = { ...this.punto, impronte: this.impronte };   // video nuovi: prendono il loro posto
+      if (rete) this.daAssestare = false;
+    } catch (e) { console.warn('Ordine della Home:', e?.message || e); }
+  }
 
   // ─── Consigli: cerca, valuta, sceglie ───
   daCercare = 0;
@@ -341,7 +392,7 @@ class Sala {
     this.lavorando = true;
     try {
       const { valutaTutti } = await import('./valuta.js');
-      do { this.ancora = false; await valutaTutti(this); if (!this.cerca) await this.scegliOggi(); } while (this.ancora);
+      do { this.ancora = false; if (this.daAssestare) await this.assesta(); await valutaTutti(this); await this.assesta(); if (!this.cerca) await this.scegliOggi(); } while (this.ancora);
     } catch (e) { this.conti = { ...this.conti, fase: 'errore' }; if (e?.codice || e?.stato) this.inciampa(e); else console.warn('Percentuali:', e?.message || e); }
     this.lavorando = false;
   }
@@ -355,9 +406,11 @@ class Sala {
     const via = daCapo ? diOggi.filter((c) => !c.esito && !this.visioni[c.video]) : [], gia = diOggi.filter((c) => !via.includes(c));
     if (gia.length >= this.imp.consigli_al_giorno && !via.length) return;
     if (via.length) await chiedi(tab('consigli').delete().is('esito', null).in('video', via.map((c) => c.video)));
-    const tutti = await chiedi(tab('video').select(COLONNE + ',c:consigli(video),v:visioni(video)').eq('origine', 'consiglio').eq('stato', 'ok').eq('tolto', false).neq('formato', 'short').not('temi', 'is', null).is('c', null).is('v', null)
+    const tutti = await chiedi(tab('video').select(COLONNE + ',c:consigli(video),v:visioni(video)').eq('origine', 'consiglio').eq('stato', 'ok').eq('tolto', false).neq('formato', 'short').not('temi', 'is', null).is('c', null).is('v', null).gte('pubblicato', new Date(Date.now() - 7 * 864e5).toISOString())
       .or('lingua.is.null,lingua.in.(' + this.lingue.join(',') + ')').order('entrato', { ascending: false }).limit(400));
-    const nuovi = scegli(tutti.filter((v) => !this.canaleDi.get(v.canale)?.seguito), this.forze, this.imp, gia.map((c) => ({ canale: c.dati?.canale, tema: c.tema })), this.storico.filter((c) => c.giorno < oggi && c.giorno >= settimana));
+    const adatti = tutti.filter((v) => !this.canaleDi.get(v.canale)?.seguito && inTema(v, this.forze, this.imp));
+    if (adatti.length) await this.prendiImpronte([...this.#esempi(), ...adatti.map((v) => v.id)]);
+    const nuovi = scegli(adatti, this.forze, this.imp, gia.map((c) => ({ canale: c.dati?.canale, tema: c.tema })), this.storico.filter((c) => c.giorno < oggi && c.giorno >= settimana), routine(this.segnali, this.impronte || new Map(), this.forze));
     if (nuovi.length) await chiedi(tab('consigli').upsert(nuovi, { onConflict: 'video', ignoreDuplicates: true }));
     const dati = new Map(tutti.map((v) => [v.id, v])), proposto = new Date().toISOString();
     if (nuovi.length || via.length) this.consigli = [...this.consigli.filter((c) => !via.includes(c)), ...nuovi.map((n) => ({ ...n, giorno: oggi, proposto, esito: null, dati: dati.get(n.video) }))];
@@ -371,4 +424,4 @@ addEventListener('offline', () => { sala.internet = false; });
 addEventListener('online', () => { sala.internet = true; if (sala.fase === 'dentro' && !sala.ultima) sala.collegati(true); else if (sala.fase === 'apre' || sala.fase === 'guasto') sala.ricomincia(); else sala.rinfresca(true); });
 document.addEventListener('visibilitychange', () => sala.rinfresca());
 setInterval(() => sala.rinfresca(), 6e4);
-tempo.nuovoGiorno = () => sala.rinfresca(true);
+tempo.nuovoGiorno = () => { sala.daAssestare = true; sala.rinfresca(true); };

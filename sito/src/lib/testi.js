@@ -24,6 +24,12 @@ export const LINGUE = { it: 'italiano', en: 'inglese', es: 'spagnolo', fr: 'fran
 const ALTRE = new Intl.DisplayNames('it', { type: 'language' });
 export const lingua = (l) => { try { return LINGUE[l] || ALTRE.of(l); } catch { return l; } };
 
+// I canali trovati su YouTube: prima il nome uguale, poi quelli che cominciano così, poi gli altri. In ogni gruppo dal più seguito, come arrivano.
+export function mettiInFila(canali, q) {
+  const s = (t) => piano(t).replace(/[^\p{L}\p{N}]+/gu, ''), q1 = s(q), posto = (c) => [c.nome, c.indirizzo].some((x) => s(x) === q1) ? 0 : s(c.nome).startsWith(q1) ? 1 : 2;
+  return q1 ? [...canali].sort((a, b) => posto(a) - posto(b)) : canali;
+}
+
 // Sottotitoli solo nei video in lingua straniera, e solo se li si vuole. Se la lingua non si conosce restano spenti.
 export const conSottotitoli = (lingua, imp) => !!imp.sottotitoli && !!lingua && lingua !== (imp.sottotitoli_lingua || 'it');
 
