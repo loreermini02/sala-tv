@@ -341,7 +341,7 @@ class Sala {
     const d = { archivio: si ? 'archiviato' : 'tenuto' }; this.modifica(v.id, d); return this.salva({ t: 'video', a: 'update', v: d, dove: { id: v.id } });
   }
   // Il tempo è finito mentre andava: non è un video lasciato a metà.
-  fermato(id) { if (!this.visioni[id]) return; const fermato = new Date().toISOString(); this.visioni = { ...this.visioni, [id]: { ...this.visioni[id], fermato } }; return this.salva({ t: 'visioni', a: 'update', v: { fermato }, dove: { video: id } }); }
+  fermato(id) { if (!this.visioni[id]) return; const fermato = new Date(tempo.ms()).toISOString(); this.visioni = { ...this.visioni, [id]: { ...this.visioni[id], fermato } }; return this.salva({ t: 'visioni', a: 'update', v: { fermato }, dove: { video: id } }); }
   togli(v) {
     const prima = this.video;
     this.video = prima.filter((x) => x.id !== v.id);
@@ -430,7 +430,7 @@ class Sala {
     for (const [x, ids] of perche) await chiedi(tab('video').update(x === null ? { tolto: false, fuori: null, entrato: new Date().toISOString() } : { tolto: true, fuori: x === 'vecchio' ? null : x }).in('id', ids));
     if (perche.size) await this.aggiorna();
   }
-  fermati(canale) { return chiedi(tab('video').select(COLONNE + ',fuori').eq('canale', canale).not('fuori', 'is', null).order('pubblicato', { ascending: false }).limit(60)); }
+  async fermati(canale) { await collegata; return chiedi(tab('video').select(COLONNE + ',fuori').eq('canale', canale).not('fuori', 'is', null).order('pubblicato', { ascending: false }).limit(60)); }
   // Fatto entrare a mano vale come aggiunto a mano: nessuna regola lo tocca più.
   faiEntrare({ fuori, ...v }) {
     const d = { origine: 'singolo', entrato: new Date().toISOString() };

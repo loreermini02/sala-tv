@@ -10,7 +10,7 @@
 </script>
 <Tendina voce="Temi: {detto}" nome="Temi" largo={290} alto={360}>{#snippet testo()}<span class="detto">{detto}</span>{/snippet}
   {#each gruppi as [nome, temi] (nome)}<div role="group" aria-label={nome}><div class="etichetta">{nome}</div>
-    {#each temi as t (t.id)}{@const si = scelti.includes(t.id)}<button role="checkbox" aria-checked={si} onclick={() => cambia(si ? scelti.filter((x) => x !== t.id) : [...scelti, t.id])}>{t.nome}<span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}</div>{/each}
+    {#each temi.map((t) => ({ ...t, si: scelti.includes(t.id) })) as { id, nome: suo, si } (id)}<button role="checkbox" aria-checked={si} onclick={() => cambia(si ? scelti.filter((x) => x !== id) : [...scelti, id])}>{suo}<span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}</div>{/each}
 </Tendina>
 <style>
   .detto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

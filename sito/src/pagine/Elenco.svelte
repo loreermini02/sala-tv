@@ -11,10 +11,10 @@
 </script>
 <div class="pagina entra">
   <h1>{TESTI[quale][0]}</h1><p>{sotto}</p>
-  {#if misti}<div class="filtro"><Interruttore riga si={soloFiniti} cambia={(si) => { soloFiniti = si; }} testo="Solo i video finiti" /></div>{/if}
+  {#if misti}<div class="filtro"><Interruttore si={soloFiniti} cambia={(si) => { soloFiniti = si; }} testo="Solo i video finiti" /></div>{/if}
   {#if video.length}<Griglia {video} chiave={quale + soloFiniti} primi={6} lungo />{:else}<p class="nota">{TESTI[quale][2]}</p>{/if}
 </div>
 <style>
   p { padding: 8px 0 24px; color: var(--tenue); }
-  .filtro { max-width: 300px; margin-top: -12px; padding-bottom: 16px; }
+  .filtro { margin-top: -12px; padding-bottom: 16px; }
 </style>
