@@ -9,7 +9,7 @@ import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
-export const VERSIONE = 7;   // le tabelle che questa pagina si aspetta
+export const VERSIONE = 8;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
@@ -33,7 +33,8 @@ class Sala {
 
   temaDi = $derived(new Map(this.temi.map((t) => [t.id, t])));
   lingue = $derived(this.imp.lingue_consigli || ['it', 'en']);   // dei consigli; vuoto: nessun consiglio
-  accesi = $derived(this.interessi.filter((i) => i.stato === 'acceso'));
+  accesi = $derived(this.interessi.filter((i) => i.stato === 'acceso'));   // quelli che portano Suggeriti
+  miei = $derived(this.interessi.filter((i) => i.stato === 'acceso' || i.stato === 'spento'));   // anche senza Suggeriti il peso vale: in Home e per chi entra da un canale con un massimo
   seguiti = $derived(this.canali.filter((c) => c.seguito).sort((a, b) => a.nome.localeCompare(b.nome, 'it')));
   canaleDi = $derived(new Map(this.canali.map((c) => [c.id, c])));
 
@@ -76,6 +77,7 @@ class Sala {
     ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => segnale(v, this.visioni[v.id], giorni)),
     ...this.rifiuti.map((r) => ({ ...r.dati, id: r.video, forza: -1, giorni: giorni(r.proposto) }))]);
   forze = $derived(impara(this.accesi, this.segnali));   // quanto pesa adesso ogni interesse
+  forzeMie = $derived(impara(this.miei, this.segnali));
   parti = $derived(parti(this.forze));
 
   // Un peso scelto a mano che non corrisponde più a quello che si guarda.
@@ -96,7 +98,7 @@ class Sala {
         // Dopo un no se ne riparla tra due mesi.
         no: () => { this.ritocca(c.tema, { peso_dal: new Date(Date.now() + (60 - FINESTRA) * 864e5).toISOString() }); this.avverti('Va bene, ' + di(c.tema) + ' resta a ' + da + '.'); } };
     }
-    const p = daProporre(this.segnali, new Set(this.interessi.filter((i) => i.stato !== 'rifiutato' || giorni(i.dal) < 90).map((i) => i.tema)));
+    const p = daProporre(this.segnali, new Set(this.interessi.filter((i) => !['rifiutato', 'rimosso'].includes(i.stato) || giorni(i.dal) < 90).map((i) => i.tema)));
     return p && { txt: 'Ultimamente guardi video di ' + di(p.tema), nota: 'Ne hai finiti ' + p.video + ' nell’ultimo mese. Lo aggiungo ai tuoi interessi?', siTxt: 'Sì, aggiungilo', noTxt: 'No',
       si: () => this.interesse(p.tema, 'acceso'), no: () => this.interesse(p.tema, 'rifiutato') };
   });
@@ -229,12 +231,25 @@ class Sala {
   avverti(testo, annulla, nome = 'Annulla') { clearTimeout(this.tNota); this.nota = { testo, annulla, nome }; this.tNota = setTimeout(() => { this.nota = null; }, annulla ? 8000 : 5000); }
   modifica(id, d) { this.video = this.video.map((v) => v.id === id ? { ...v, ...d } : v); this.consigli = this.consigli.map((c) => c.video === id && c.dati ? { ...c, dati: { ...c.dati, ...d } } : c); }
 
+  // Tolto, un interesse resta da parte con il suo peso e il suo interruttore: rimesso, torna com'era. "stato" vuoto: tolto subito dopo averlo messo, non c'è niente da ricordare.
   interesse(tema, stato) {
     const c = this.interessi.find((i) => i.tema === tema), dal = new Date().toISOString();
-    this.interessi = stato ? [...this.interessi.filter((i) => i !== c), { peso: 'automatico', peso_dal: dal, ...c, tema, stato, dal }] : this.interessi.filter((i) => i !== c);
+    if (!stato && c && c.peso !== 'automatico') stato = 'rimosso';
+    const era = stato === 'rimosso' ? (c?.stato === 'spento' ? 'spento' : 'acceso') : null;
+    this.interessi = stato ? [...this.interessi.filter((i) => i !== c), { peso: 'automatico', peso_dal: dal, ...c, tema, stato, era, dal }] : this.interessi.filter((i) => i !== c);
     if (stato === 'acceso' && c?.stato !== 'acceso') this.daCercare++;
     this.rifai();
-    return this.salva(stato ? { t: 'interessi', a: 'upsert', su: 'tema', v: { tema, stato, dal } } : { t: 'interessi', a: 'delete', dove: { tema } });
+    return this.salva(stato ? { t: 'interessi', a: 'upsert', su: 'tema', v: { tema, stato, era, dal } } : { t: 'interessi', a: 'delete', dove: { tema } });
+  }
+  // Le scelte fatte nell'analisi della cronologia, tutte insieme: { tema, stato, peso, era }.
+  interessiInsieme(scelte) {
+    if (!scelte.length) return;
+    const dal = new Date().toISOString(), prima = new Map(this.interessi.map((i) => [i.tema, i]));
+    const v = scelte.map((s) => { const c = prima.get(s.tema); return { ...s, dal, peso_dal: c?.peso === s.peso ? c.peso_dal : dal }; });
+    this.daCercare += v.filter((s) => s.stato === 'acceso' && prima.get(s.tema)?.stato !== 'acceso').length;
+    this.interessi = [...this.interessi.filter((i) => !v.some((s) => s.tema === i.tema)), ...v];
+    this.rifai();
+    return this.salva({ t: 'interessi', a: 'upsert', su: 'tema', v });
   }
   impostazione(d) { this.imp = { ...this.imp, ...d }; return this.salva({ t: 'impostazioni', a: 'update', v: d, dove: { unico: true } }); }
 
@@ -377,7 +392,7 @@ class Sala {
     try {
       const prima = this.impronte?.size;
       await this.prendiImpronte([...this.#esempi(), ...this.home.map((v) => v.id)], rete);
-      if (this.daAssestare) this.punto = { ...routine(this.segnali, this.impronte, this.forze), oggi: tempo.giorno, aperture: this.imp.aperture || [], visioni: this.visioni, fuso: tempo.fuso };
+      if (this.daAssestare) this.punto = { ...routine(this.segnali, this.impronte, this.forzeMie), oggi: tempo.giorno, aperture: this.imp.aperture || [], visioni: this.visioni, fuso: tempo.fuso };
       else if (this.impronte.size !== prima) this.punto = { ...this.punto, impronte: this.impronte };   // video nuovi: prendono il loro posto
       if (rete) this.daAssestare = false;
     } catch (e) { console.warn('Ordine della Home:', e?.message || e); }
@@ -425,7 +440,7 @@ class Sala {
       if (mancano.has(id)) continue;
       const dentro = this.video.filter((v) => v.canale === id && v.origine === 'canale').map((v) => ({ ...v, fermo: !!this.visioni[v.id] || !!v.archivio || inFile.has(v.id) || tiene.some((f) => f(v)) }));
       const regole = this.filtri.filter((f) => f.campo === 'interesse' && (!f.canale || f.canale === id));
-      for (const [v, x] of chiEntra({ c: this.canaleDi.get(id), attesa, dentro, regole, interessi: this.forze, fuso: tempo.fuso, scambi: apertura })) perche.set(x, [...(perche.get(x) || []), v]);
+      for (const [v, x] of chiEntra({ c: this.canaleDi.get(id), attesa, dentro, regole, interessi: this.forzeMie, fuso: tempo.fuso, scambi: apertura })) perche.set(x, [...(perche.get(x) || []), v]);
     }
     for (const [x, ids] of perche) await chiedi(tab('video').update(x === null ? { tolto: false, fuori: null, entrato: new Date().toISOString() } : { tolto: true, fuori: x === 'vecchio' ? null : x }).in('id', ids));
     if (perche.size) await this.aggiorna();
