@@ -145,7 +145,7 @@ class Analisi {
           if (Date.now() - salvato > 15e3) { salvato = Date.now(); scrivi('cronologia:temi', { modello: MODELLO, di }); }   // chiudendo la Sala si riparte da qui
         }
       };
-      await Promise.all([lavora(), tot > 200 && navigator.hardwareConcurrency >= 6 && primoAcceso.then(lavora)]);   // il secondo parte dopo: il modello si scarica una volta sola
+      await Promise.all([lavora(), tot > 200 && navigator.hardwareConcurrency >= 6 && (navigator.deviceMemory ?? 8) >= 8 && primoAcceso.then(lavora)]);   // il secondo parte dopo, perché il modello si scarichi una volta sola; in due occupano circa 2 GB
       if (!vale()) return;
       await this.#vicini(di, vale);
       if (!vale()) return;
