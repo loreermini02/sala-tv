@@ -10,6 +10,7 @@
   import { motivo, tempo as tempoDi } from '../lib/conti.js';
   import { colore, eccezioneIl } from '../lib/orari.js';
   import { nomeE } from '../lib/compatibili.js';
+  import { aggiunte } from '../lib/aggiunte.svelte.js';
   import Extra from '../pezzi/Extra.svelte';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -41,7 +42,8 @@
   let paga = null, p, giro, secondi = 0, conta = 0, prima = 0, chiuso = false;
 
   // Un video fuori dalla copia locale, per esempio aperto da un link: si chiede a Supabase.
-  $effect(() => { if (sala.fase === 'dentro' && !cercato) { cercato = true; carica(); } });
+  $effect(() => { if (sala.fase !== 'dentro' || cercato) return; if (sala.internet) { cercato = true; carica(); } else dettagli ??= aggiunte.senzaRete?.dettagli?.(id) || null; });
+  let proprio = $state(false);   // il player lo porta un'aggiunta: va anche senza internet
   async function carica() {
     try {
       await collegata;
@@ -66,15 +68,16 @@
     if (v.guaio === 'solo_youtube') { modo = 'soloYoutube'; return; }
     const x = sala.visioni[id]; modo = 'carica';
     punto = daCapo || !x || x.visto || (v.durata && x.punto > v.durata - 10) ? 0 : x.punto; prima = inizio = punto; iniziato = nero = false; fermoDa = 0;
-    let YT;
-    try { YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
+    let suo, YT;
+    try { suo = aggiunte.player?.(v); proprio = !!suo; if (!suo) YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
     if (chiuso || nonPuo) return;
     scritte = conSottotitoli(v.lingua, sala.imp); zittiti = false;
     const qui = document.createElement('div'); dove.replaceChildren(qui);
     clearTimeout(lento); lento = setTimeout(() => { if (modo === 'carica') modo = 'fermo'; }, 15000);
-    p = new YT.Player(qui, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
+    const opzioni = { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', videoId: id,
       playerVars: { autoplay: 1, start: Math.floor(punto), rel: 0, playsinline: 1, hl: 'it', origin: location.origin, ...(scritte ? { cc_load_policy: 1, cc_lang_pref: sala.imp.sottotitoli_lingua || 'it' } : {}) },
-      events: { onReady: () => { if (chiuso) return; clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onApiChange: zitti, onError: ({ data }) => rotto(data) } });
+      events: { onReady: () => { if (chiuso) return; clearTimeout(lento); if (modo === 'carica' || modo === 'fermo') modo = 'va'; if (vel !== 1) p.setPlaybackRate(vel); if (consiglio) sala.esito(id, 'aperto'); }, onStateChange: ({ data }) => cambia(data), onPlaybackRateChange: ({ data }) => { vel = data; }, onApiChange: zitti, onError: ({ data }) => rotto(data) } };
+    p = suo ? suo(qui, opzioni) : new YT.Player(qui, opzioni);
     clearInterval(giro); giro = setInterval(batti, 1000);
   }
   // YouTube accende i sottotitoli da solo secondo le preferenze del browser, e non ha un parametro per tenerli spenti: si spengono appena compaiono.
@@ -110,6 +113,7 @@
     sala.visioni = { ...sala.visioni, [id]: { ...x, punto: dati.p_punto, guardati: (x.guardati || 0) + secondi, ultima: new Date().toISOString() } };
     if (!sala.video.some((y) => y.id === id)) { const c = consiglio?.dati || dettagli; if (c) sala.video = [c, ...sala.video]; }
     secondi = 0; conta = 0; prima = punto; sala.ricorda();
+    if (!sala.internet) { sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); return; }
     try { if (await fai('segna', dati) === false && !chiuso) { p?.pauseVideo?.(); modo = 'altrove'; } }
     catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); else sala.inciampa(e); }
   }
@@ -139,12 +143,12 @@
   <div class="palco">
     <div class="player">
       {#if v && modo === 'carica'}<div class="sotto"><Copertina {v} grande subito /></div>{/if}
-      <div class={['qui', { via: nonPuo || modo !== 'va' && modo !== 'carica' || (!sala.internet && !va) }]} bind:this={dove}></div>
+      <div class={['qui', { via: nonPuo || modo !== 'va' && modo !== 'carica' || (!sala.internet && !va && !proprio) }]} bind:this={dove}></div>
       {#if nonPuo && !guasto}
         <div class="chiuso entra" role="status"><div class="velo"><div><strong>{motivo(c)}</strong><h2>{tempo.k.riapre(c).riapre}</h2></div><Extra {c} /></div></div>
       {:else if modo === 'finito'}
         <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila">{#if dopo}<button class="tasto forte" onclick={prossimo}>Prossimo in playlist</button>{/if}<button class={['tasto', dopo ? 'scuro' : 'forte']} onclick={indietro}>Torna indietro</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
-      {:else if !sala.internet && !va}
+      {:else if !sala.internet && !va && !proprio}
         <div class="fermo entra" role="status"><h2>Manca la connessione</h2><p>{punto > 20 ? 'Quando torna, riprendi da ' + minuto(punto) + '.' : 'Quando torna, puoi guardarlo.'}</p></div>
       {:else if FERMI[modo]}
         <div class="fermo entra" role="status"><h2>{FERMI[modo][0]}</h2><p>{FERMI[modo][1]}</p><div class="fila">
@@ -157,7 +161,7 @@
         <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
         {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
-      {#if nero && sala.internet}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
+      {#if nero && sala.internet && !proprio}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
       {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
       <div class="info">
         <div>

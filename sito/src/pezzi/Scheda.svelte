@@ -15,7 +15,7 @@
   article { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 290px; }
   .tutta { display: block; }
   .riga { display: flex; align-items: flex-start; gap: 6px; padding-top: 10px; }
-  .riga > :global(button) { margin: -9px -10px 0 0; }
+  .riga > :global(span) { margin: -9px -10px 0 0; }
   .testo { flex: 1; min-width: 0; }
   .titolo { color: inherit; font-weight: 600; line-height: 1.32; text-decoration: none; }
   .tutta:hover + .riga .titolo, .titolo:hover { color: var(--prugna3); }

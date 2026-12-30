@@ -1,6 +1,7 @@
 <script>
   import { sala } from '../lib/sala.svelte.js';
   import { apre } from '../lib/moto.js';
+  import { aggiunte, pezzo } from '../lib/aggiunte.svelte.js';
   import Consigli from '../pezzi/Consigli.svelte';
   import Passi from '../pezzi/Passi.svelte';
   import OraRegole from '../pezzi/OraRegole.svelte';
@@ -28,6 +29,7 @@
       {#if cambio}<div class="riquadro" transition:apre><ChiaveYouTube fatto={() => { cambio = false; sala.avverti('Chiave cambiata.'); sala.rinfresca(true); }} /></div>{/if}
       <p class="nota sopra">Le percentuali dei temi le calcola la Sala da titolo, descrizione e canale. Non sono dati di YouTube.</p>
     </section>
+    {#each aggiunte.impostazioni as f (f)}<section {@attach pezzo(f)}></section>{/each}
   </div>
 </div>
 <style>

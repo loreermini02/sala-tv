@@ -3,6 +3,7 @@
   import { sala } from './lib/sala.svelte.js';
   import { rotta, vai, altezze, chiave } from './lib/rotta.svelte.js';
   import { sale } from './lib/moto.js';
+  import { aggiunte, pezzo } from './lib/aggiunte.svelte.js';
   import Icona from './pezzi/Icona.svelte';
   import Home from './pagine/Home.svelte';
   import Video from './pagine/Video.svelte';
@@ -28,6 +29,10 @@
     ytFinite: ['Ricerche di YouTube finite per oggi.', 'Tornano domani mattina.'],
     ytRete: ['YouTube non ha risposto all’ultimo controllo.', 'La Sala riprova ogni ora.']
   };
+  // Senza internet resta solo quello che un'aggiunta sa mostrare lo stesso, se ce n'è una.
+  let ridotta = $derived(!sala.internet && sala.fase === 'dentro' ? aggiunte.senzaRete : null);
+  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 4), ...sue, ...VOCI.slice(4)]);
+  let sua = $derived(aggiunte.voci.find((v) => v.chiave === (ridotta && !(rotta.pagina === 'video' && (sala.ultima || ridotta.video.has(rotta.id))) ? ridotta.voce : rotta.pagina)));
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
   $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') || k.startsWith('playlist') ? ultimo : 0); }; });
@@ -37,22 +42,24 @@
 </script>
 
 {#if sala.fase === 'avvio'}<Avvio />
-{:else if sala.fase === 'guasto' || (!sala.internet && !(rotta.pagina === 'video' && sala.ultima))}<Guasto />
+{:else if sala.fase === 'guasto' || (!sala.internet && !ridotta && !(rotta.pagina === 'video' && sala.ultima))}<Guasto />
 {:else}
   <div class="sala">
     <nav aria-label="Sezioni">
       <div class="marchio">Sala</div>
-      {#each VOCI as [k, nome] (k)}<a href="#/{k}" aria-current={rotta.pagina === k ? 'page' : undefined}><Icona nome={k} />{nome}</a>{/each}
+      {#each voci as [k, nome, forma] (k)}<a href="#/{k}" aria-current={rotta.pagina === k || ridotta ? 'page' : undefined}><Icona nome={k} {forma} />{nome}</a>{/each}
+      {#if ridotta}<span class="fondo"></span>{:else}
       <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
-      <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>
+      <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>{/if}
       {#if sala.fase === 'dentro'}<TempoMenu />{/if}
-      <div class="uscita"><Uscita /></div>
+      {#if !ridotta}<div class="uscita"><Uscita /></div>{/if}
     </nav>
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
       {#if sala.altrove && !riga}<div class="riga" role="status"><span><strong>Questo computer è sull’ora di {sala.altrove.citta}.</strong> Le regole seguono ancora l’ora di {sala.altrove.la}.</span><button class="link" onclick={() => sala.cambiaFuso(sala.altrove.qui)}>Passa a {sala.altrove.citta} da domani</button><button class="link" onclick={() => sala.restaFuso()}>Resta così</button></div>{/if}
       <main class={{ scuro: rotta.pagina === 'video' }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
         {#if sala.fase === 'apre'}<div class="vuoti griglia" aria-label="La Sala si apre" role="status">{#each { length: 6 } as _, i (i)}<div><i></i><b></b></div>{/each}</div>
+        {:else if sua}{#key sua}<div class="pagina entra" {@attach pezzo(sua.mostra)}></div>{/key}
         {:else if rotta.pagina === 'video'}{#key rotta.id}<Video id={rotta.id} da={rotta.da} />{/key}
         {:else if rotta.pagina === 'canali'}<Canali />
         {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}

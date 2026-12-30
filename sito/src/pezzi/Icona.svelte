@@ -8,7 +8,7 @@
   };
 </script>
 <script>
-  let { nome, lato = 22, spesso = 2, pieno = false } = $props();
+  let { nome = '', forma = FORME[nome], lato = 22, spesso = 2, pieno = false } = $props();
 </script>
-<svg aria-hidden="true" width={lato} height={lato} viewBox="0 0 24 24" fill={pieno ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={spesso} stroke-linecap="round" stroke-linejoin="round"><path d={FORME[nome]} /></svg>
+<svg aria-hidden="true" width={lato} height={lato} viewBox="0 0 24 24" fill={pieno ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={spesso} stroke-linecap="round" stroke-linejoin="round"><path d={forma} /></svg>
 <style>svg { flex: none; }</style>
