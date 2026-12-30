@@ -40,7 +40,7 @@
   $effect(() => { palco.vivo = vivo; });
   $effect(() => { tempo.video = v ? { id, canale: v.canale, libero: !nonPuo, guasto, minuti, finito: modo === 'finito', vivo } : null; });
   $effect(() => { tempo.suona = va && v ? { video: id, canale: v.canale } : null; });
-  const comandi = tempo.player = { ferma: () => p?.pauseVideo?.(), riparti: () => p?.playVideo?.() };
+  const comandi = tempo.player = { ferma: () => p?.pauseVideo?.(), riparti: () => p?.playVideo?.(), chiudi: () => { if (mini) chiudi(); } };
   // Finito il tempo il player si chiude; quando riapre, o con un Time Extra, riprende da dov'era.
   $effect(() => { if (nonPuo && (p || modo === 'carica')) { manda(); chiudiPlayer(); partito = false; } });
   // In piccolo, finito il tempo, il video se ne va: niente sipario in un angolo, e niente che riparta da solo ore dopo.
@@ -136,7 +136,8 @@
   const salta = (s) => { punto = s; if (!iniziato) inizio = s; p?.seekTo(s, true); p?.playVideo(); };
   const velocita = (d) => { const n = VELOCITA[Math.min(6, Math.max(0, VELOCITA.indexOf(vel) + d))] ?? 1; vel = d ? n : 1; p?.setPlaybackRate(vel); };
   function tasti(e) {
-    if (e.target.closest?.('input,textarea,select,button,a') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
+    // K e I valgono anche dopo un clic su un link o un pulsante, che col fuoco si tengono solo spazio e frecce.
+    if (e.target.closest?.(['k', 'i'].includes(e.key) ? 'input,textarea,select,[contenteditable]' : 'input,textarea,select,button,a') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.key === 'i') { e.preventDefault(); mini ? ingrandisci() : indietro(); return; }
     if (!p) return;
     if (mini && e.key !== 'k') return;   // in piccolo spazio e frecce servono alla pagina

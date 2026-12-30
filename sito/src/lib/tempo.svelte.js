@@ -18,7 +18,7 @@ class Tempo {
   usati = $state.raw({}); extra = $state.raw([]); righe = $state.raw(VUOTA); fuso = $state('Europe/Rome');
   suona = $state.raw(null);                  // il video in riproduzione adesso: { video, canale }
   video = $state.raw(null);                 // il video aperto: { id, canale, libero, guasto, minuti, finito, vivo }
-  player = null;                             // come fermarlo e farlo ripartire: { ferma, riparti }
+  player = null;                             // come fermarlo e farlo ripartire: { ferma, riparti, chiudi }; chiudi vale solo in piccolo
   chiusi = $state.raw({}); prova = $state(false);   // gli avvisi già visti, per regola; e l'avviso di prova
   sfoglia = $state('');                      // la fine del tempo già vista: finché è la stessa, si può sfogliare
 
