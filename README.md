@@ -6,7 +6,7 @@ Guardare YouTube scegliendo cosa, quando e quanto. Senza home infinita, senza co
 
 Al primo avvio ti accompagna passo per passo. Non serve installare niente né saper programmare: bastano un computer con Mac o Windows e un browser.
 
-**Stato:** prima versione. Ci sono canali, interessi, consigli, Home e pagina del video. Orari, limiti di tempo e playlist arrivano dopo.
+**Stato:** ci sono canali, interessi, consigli, playlist, orari e limiti di tempo. È pensata per il computer: la cura del telefono arriva dopo.
 
 ## Come funziona
 
@@ -14,6 +14,8 @@ Al primo avvio ti accompagna passo per passo. Non serve installare niente né sa
 - I video nuovi vengono proposti solo se sono in tema con i tuoi interessi. Visualizzazioni e iscritti non contano.
 - Quanto pesa ogni interesse lo scegli tu, oppure lo impara la Sala da quello che guardi. Decidi anche quanti video nuovi al giorno e in quali lingue.
 - La Sala capisce di cosa parla un video da titolo e descrizione, con un piccolo modello che gira nel tuo browser. La prima volta scarica circa 165 MB, poi restano sul computer.
+- Quando e quanto guardare lo decidi tu: fasce orarie, limite di minuti e giorni di pausa, anche diversi per canale, con eccezioni per vacanze ed esami. Se stringi vale subito, se allarghi vale da domani.
+- I canali che segui già su YouTube si possono importare tutti insieme, dal file che Google ti fa scaricare.
 - I tuoi dati stanno nel tuo progetto Supabase gratuito. Nessun altro li vede.
 - I video si guardano nel player di YouTube.
 
