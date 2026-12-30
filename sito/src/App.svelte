@@ -12,6 +12,7 @@
   import Elenco from './pagine/Elenco.svelte';
   import Impostazioni from './pagine/Impostazioni.svelte';
   import Regole from './pagine/Regole.svelte';
+  import Analisi from './pagine/Analisi.svelte';
   import Playlist from './pagine/Playlist.svelte';
   import Foglio from './pezzi/Foglio.svelte';
   import TempoMenu from './pezzi/TempoMenu.svelte';
@@ -35,7 +36,7 @@
   let sua = $derived(aggiunte.voci.find((v) => v.chiave === (ridotta && !(rotta.pagina === 'video' && (sala.ultima || ridotta.video.has(rotta.id))) ? ridotta.voce : rotta.pagina)));
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
-  $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') || k.startsWith('playlist') ? ultimo : 0); }; });
+  $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') || k.startsWith('regole') || k.startsWith('playlist') ? ultimo : 0); }; });
   let ultimo = 0;
   $effect(() => { const v = rotta.pagina === 'video' && sala.perId.get(rotta.id); document.title = v ? v.titolo + ' · Sala' : 'Sala'; });
   // Il video sta sempre nello stesso posto della pagina, grande o piccolo: spostandolo il player ripartirebbe da capo.
@@ -51,7 +52,7 @@
       <div class="marchio">Sala</div>
       {#each voci as [k, nome, forma] (k)}<a href="#/{k}" aria-current={rotta.pagina === k || ridotta ? 'page' : undefined}><Icona nome={k} {forma} />{nome}</a>{/each}
       {#if ridotta}<span class="fondo"></span>{:else}
-      <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
+      <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' || rotta.pagina === 'analisi' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
       <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>{/if}
       {#if sala.fase === 'dentro'}<TempoMenu />{/if}
       {#if !ridotta}<div class="uscita"><Uscita /></div>{/if}
@@ -70,6 +71,7 @@
         {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
         {:else if rotta.pagina === 'playlist'}{#key rotta.id}<Playlist id={rotta.id} />{/key}
         {:else if rotta.pagina === 'regole'}<Regole />
+        {:else if rotta.pagina === 'analisi'}<Analisi />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
         {/if}

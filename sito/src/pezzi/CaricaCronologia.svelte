@@ -1,0 +1,52 @@
+<script>
+  // Come avere la cronologia da Google e dove metterla. Nel primo avvio e nella pagina dell'analisi.
+  import { analisi } from '../lib/analisi.svelte.js';
+  let { fatto } = $props();
+  const GUAI = {
+    html: ['La cronologia è in formato HTML', 'La Sala legge solo il JSON. Su Takeout apri «Più formati», poi alla voce Cronologia scegli JSON, e scarica di nuovo.'],
+    senza: ['Qui dentro la cronologia non c’è', 'Su Takeout, tra i dati di YouTube, spunta anche la cronologia. Se vuoi solo i canali a cui sei iscritto, li importi da Canali.'],
+    vuota: ['La cronologia è vuota', 'Forse su YouTube è in pausa. Se la riattivi puoi tornare tra qualche settimana.'],
+    pezzi: ['Manca una parte del file', 'Google ha diviso lo zip in più parti e quella con la cronologia non c’è. Scaricale tutte e sceglile insieme.'],
+    rotto: ['Non riesco a leggere questo file', 'Forse lo scaricamento si è interrotto. Scaricalo di nuovo da Takeout e riprova.']
+  };
+  let guaio = $state(''), leggo = $state(false), sopra = $state(false);
+  async function leggi(file) {
+    if (!file.length || leggo) return;
+    guaio = ''; leggo = true;
+    try { await analisi.carica([...file]); leggo = false; fatto(); }
+    catch (e) { leggo = false; guaio = GUAI[e?.guaio] ? e.guaio : 'rotto'; if (!e?.guaio) console.warn('Cronologia:', e); }
+  }
+  const scelto = (e) => { const l = [...e.target.files]; e.target.value = ''; leggi(l); };
+  // Anche trascinando qui il file, o la cartella già aperta.
+  async function dentro(voce) {
+    if (voce.isFile) return [await new Promise((si, no) => voce.file(si, no))];
+    const r = voce.createReader(), l = [];
+    for (let p; (p = await new Promise((si, no) => r.readEntries(si, no))).length;) for (const v of p) l.push(...await dentro(v));
+    return l;
+  }
+  async function lasciato(e) {
+    e.preventDefault(); sopra = false;
+    const voci = [...e.dataTransfer.items].map((x) => x.webkitGetAsEntry?.()).filter(Boolean);
+    try { leggi((await Promise.all(voci.map(dentro))).flat()); } catch { guaio = 'rotto'; }
+  }
+</script>
+<ol class={['passi', { sopra }]} ondragover={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sopra = true; } }} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sopra = false; }} ondrop={lasciato}>
+  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
+  <li><div><h3>Aspetta l’email</h3><div>Possono volerci pochi minuti o qualche ora. Intanto puoi andare avanti.</div></div></li>
+  <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Vanno bene lo zip, la cartella già aperta o il file .json.</div>
+    {#if guaio}<div class="errore" role="alert"><strong>{GUAI[guaio][0]}</strong><div>{GUAI[guaio][1]}</div></div>{/if}
+    <div class="fila">
+      <label class={['tasto forte file', { leggo }]}>{leggo ? 'Leggo il file…' : guaio ? 'Scegli un altro file' : 'Scegli il file'}<input type="file" multiple accept=".zip,.json,application/zip,application/json" disabled={leggo} onchange={scelto} class="solo-voce"></label>
+      {#if !leggo}<label class="link file">Scegli la cartella<input type="file" webkitdirectory onchange={scelto} class="solo-voce"></label>{/if}
+    </div></div></li>
+</ol>
+<style>
+  .file { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+  .file:focus-within { outline: 3px solid var(--arancio); outline-offset: 2px; }
+  .tasto.file { min-height: 48px; color: var(--testo); }
+  .leggo { opacity: .7; cursor: default; }
+  .fila { gap: 8px 18px; margin-top: 12px; }
+  .errore { margin-top: 12px; font-weight: 400; color: var(--testo); }
+  .errore strong { display: block; }
+  .sopra { border-radius: 12px; outline: 3px dashed var(--arancio); outline-offset: 10px; }
+</style>

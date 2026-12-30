@@ -62,18 +62,18 @@ function comune(titoli) {
   return [su, giu > 2 ? giu : 0];
 }
 export function leggiCronologia(righe) {
-  let pubblicita = 0, musica = 0; const video = [];
+  const video = [], pubblicita = [], musica = [];
   for (const r of righe) {
     const id = r?.titleUrl?.match(VIDEO)?.[1], t = Date.parse(r?.time);
     if (!id || !t) continue;                                     // post, sondaggi, video che Google non dice più quali fossero
-    if (r.details?.length) { pubblicita++; continue; }           // le pubblicità stanno in mezzo ai video: solo loro hanno "details"
-    if (r.header === 'YouTube Music' || r.titleUrl.includes('music.youtube.')) { musica++; continue; }
+    if (r.details?.length) { pubblicita.push(t); continue; }           // le pubblicità stanno in mezzo ai video: solo loro hanno "details"
+    if (r.header === 'YouTube Music' || r.titleUrl.includes('music.youtube.')) { musica.push(t); continue; }
     const c = r.subtitles?.[0];
     video.push({ id, t, titolo: r.title || '', canale: c?.url?.match(CANALE)?.[1] || '', nome: c?.name || '' });
   }
   const [su, giu] = comune(video.filter((v) => v.canale).map((v) => v.titolo));
   for (const v of video) v.titolo = v.canale ? v.titolo.slice(su, v.titolo.length - giu) : '';   // senza canale il titolo è solo l'indirizzo
-  return { video: video.sort((a, b) => a.t - b.t), pubblicita, musica };
+  return { video: video.sort((a, b) => a.t - b.t), pubblicita, musica };   // delle altre cose resta solo quando
 }
 
 // Da quello che si è scelto alla cronologia e alle iscrizioni. Se non si può, dice perché: html, senza, vuota, pezzi, rotto.

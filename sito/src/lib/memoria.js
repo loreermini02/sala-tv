@@ -14,6 +14,7 @@ const usa = async (modo, f) => {
 };
 export const leggi = (k) => usa('readonly', (s) => s.get(k));
 export const scrivi = (k, v) => usa('readwrite', (s) => s.put(v, k));
+export const cancella = (k) => usa('readwrite', (s) => s.delete(k));
 export const svuota = () => usa('readwrite', (s) => s.clear());
 
 const PROGETTO = 'sala:progetto';

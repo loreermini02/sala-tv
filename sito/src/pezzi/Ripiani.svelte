@@ -1,0 +1,86 @@
+<script>
+  // Quanto interessa ogni tema: più in alto e più scuro, più conta. Si trascina per cambiare ripiano, si clicca per i Suggeriti, × per rimuoverlo.
+  import { tick } from 'svelte';
+  import { analisi } from '../lib/analisi.svelte.js';
+  import { RIPIANI, aSettimana, dentro, posti } from '../lib/abitudini.js';
+  import { sala } from '../lib/sala.svelte.js';
+  import { parte } from './Torta.svelte';
+  // temi: { id, nome, q, tinta }, dal più presente nel periodo.
+  let { temi } = $props();
+  const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei tuoi video'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
+  const PRIMI = 12, fermo = matchMedia('(prefers-reduced-motion: reduce)');
+  let tutti = $state(false), preso = $state(''), sopra = $state('');
+  let di = $derived(Object.groupBy(temi, (t) => analisi.ripiani[t.id]));
+  let uno = $derived(posti(sala.imp.consigli_al_giorno || 5, temi.filter((t) => dentro(analisi.ripiani[t.id]) && !analisi.spento(t.id)).map((t) => analisi.ripiani[t.id])));
+  const dice = (r) => r === 'rimossi' ? 'Nessun video suggerito' : r === 'altri' ? 'Clicca su un tema per aggiungerlo' : sala.imp.consigli_accesi === false ? 'Suggeriti spenti in Impostazioni' : aSettimana(r, uno);
+  const vuoto = (r) => r === 'rimossi' ? 'I temi che rimuovi finiscono qui e li puoi rimettere.' : r === 'automatico' || r === 'altri' ? 'Nessun tema' : 'Trascina qui un tema';
+  // Il tema scivola da un ripiano all'altro: si guarda dov'era prima di ridisegnare.
+  let casa = $state(), erano = new Map();
+  const posizioni = () => new Map([...casa.querySelectorAll('.pil')].map((x) => [x.dataset.tema, x.getBoundingClientRect()]));
+  $effect.pre(() => { analisi.ripiani; if (casa) erano = posizioni(); });
+  $effect(() => {
+    analisi.ripiani; if (fermo.matches) return;
+    for (const x of casa.querySelectorAll('.pil')) { const a = erano.get(x.dataset.tema), b = x.getBoundingClientRect(); if (a && (a.left !== b.left || a.top !== b.top)) x.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+    erano = new Map();
+  });
+  // Il ripiano cambia solo a trascinamento finito: spostare prima la pillola fa perdere al browser quello dopo. Niente veri pulsanti dentro: in qualche browser non si trascinano.
+  function finito() { const t = preso, r = sopra; preso = sopra = ''; if (t && r) analisi.sposta(t, r); }
+  // Da tastiera: frecce per cambiare ripiano, Invio per i Suggeriti, Canc per rimuovere.
+  async function tasto(e, t) {
+    const passo = { ArrowUp: -1, ArrowDown: 1 }[e.key], r = analisi.ripiani[t.id];
+    if (passo) { const l = RIPIANI.filter((x) => x !== 'altri' || !analisi.riga.has(t.id)), a = l[l.indexOf(r) + passo]; if (a) analisi.sposta(t.id, a); }
+    else if (e.key === 'Enter' || e.key === ' ') analisi.premi(t.id);
+    else if (e.key === 'Delete' || e.key === 'Backspace') { if (dentro(r)) analisi.sposta(t.id, 'rimossi'); }
+    else return;
+    e.preventDefault(); await tick(); document.getElementById('tema-' + t.id)?.focus({ preventScroll: true });
+  }
+</script>
+<div bind:this={casa}>
+  {#each RIPIANI as r (r)}{const suoi = $derived(di[r] || [])}{const visti = $derived(r === 'altri' && !tutti ? suoi.slice(0, PRIMI) : suoi)}
+    <div class={['ripiano', r, { sopra: preso && sopra === r }]} role="group" aria-label={NOMI[r][0]} data-ripiano={r}
+      ondragover={(e) => { if (preso) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; sopra = r; } }} ondragleave={(e) => { if (sopra === r && !e.currentTarget.contains(e.relatedTarget)) sopra = ''; }} ondrop={(e) => e.preventDefault()}>
+      <div class="cosa"><strong>{NOMI[r][0]}</strong><span>{NOMI[r][1]}</span><span>{dice(r)}</span></div>
+      <div class="pillole">
+        {#each visti as t (t.id)}{const si = $derived(dentro(r))}{const spento = $derived(si && analisi.spento(t.id))}
+          <div class={['pil', { spento, fuori: !si, via: preso === t.id }]} role="presentation" draggable="true" data-tema={t.id}
+            ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
+            <span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : r === 'altri' ? 'Aggiungi agli interessi' : spento ? 'Riattiva i video suggeriti da canali che non segui' : 'Niente video suggeriti da canali che non segui'}>
+              <i style:background={spento ? 'none' : t.tinta}></i>{t.nome}<small>{t.q ? parte(t.q) : analisi.temi.quota.has(t.id) ? 'non in questo periodo' : 'mai aperto'}{spento ? ', Suggeriti spenti' : ''}</small>{#if analisi.inSala(t.id)}<span class="insala">In Sala</span>{/if}</span>
+            {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
+          </div>{/each}
+        {#if !suoi.length}<span class="vuoto">{vuoto(r)}</span>{/if}
+        {#if visti.length < suoi.length}<button class="link" onclick={() => { tutti = true; }}>Mostra tutti ({suoi.length})</button>{/if}
+      </div>
+    </div>{/each}
+</div>
+<style>
+  .ripiano { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 8px 20px; align-items: center; min-height: 86px; padding: 14px 18px; color: var(--prugna); transition: box-shadow .15s; }
+  .molto { border-radius: 14px 14px 0 0; background: var(--prugna3); color: #fff; }
+  .normale { background: #CFA9C2; }
+  .poco { border-radius: 0 0 14px 14px; background: #EFE1EA; }
+  .automatico, .altri, .rimossi { margin-top: 12px; border-radius: 14px; }
+  .automatico { background: #fff; box-shadow: inset 0 0 0 1.5px #C9B0C1; }
+  .altri { box-shadow: inset 0 0 0 1.5px #E3D2DD; }
+  .rimossi { min-height: 72px; background: #F7F1F5; color: var(--tenue2); }
+  .ripiano.sopra { box-shadow: inset 0 0 0 3px var(--arancio); }
+  .cosa strong { display: block; font: 700 20px/1.2 var(--titoli); }
+  .cosa span { display: block; margin-top: 3px; font-size: 14px; line-height: 1.35; }
+  .pillole { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vuoto { font-size: 14px; opacity: .85; }
+  .pil { display: inline-flex; align-items: center; min-height: 44px; border-radius: 22px; background: #fff; box-shadow: 0 1px 3px rgb(58 15 46 / .28); color: var(--prugna); font-size: 15px; font-weight: 600; cursor: grab; user-select: none; }
+  .pil:active { cursor: grabbing; }
+  .via { opacity: .4; }
+  .spento { background: rgb(255 255 255 / .72); box-shadow: inset 0 0 0 1.5px #8A6F82; }
+  .spento i { box-shadow: inset 0 0 0 2.5px #8A6F82; }
+  .fuori { box-shadow: inset 0 0 0 1px #C9B0C1; color: var(--tenue2); }
+  .fuori i { opacity: .45; }
+  .pil:is(:hover, :focus-within) { box-shadow: 0 0 0 2px var(--arancio); }
+  .tocca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 14px; cursor: inherit; }
+  .fuori .tocca { padding-right: 14px; }
+  .pil [role=button]:focus-visible { outline: none; text-decoration: underline; }
+  .togli { display: grid; place-items: center; width: 36px; height: 44px; border-radius: 0 22px 22px 0; color: var(--tenue2); font-size: 20px; font-weight: 400; cursor: pointer; }
+  .togli:is(:hover, :focus-visible) { background: var(--prugna3); color: #fff; }
+  i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
+  small { font-size: 14px; font-weight: 400; color: var(--tenue2); }
+  @media (max-width: 1100px) { .ripiano { grid-template-columns: minmax(0, 1fr); } }
+</style>

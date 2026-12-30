@@ -25,7 +25,7 @@ const guaio = (file, quale) => assert.rejects(leggiTakeout(file), (e) => e.guaio
 
 test('lo zip intero: video, pubblicità, musica e iscrizioni', async () => {
   const r = await leggiTakeout([zip('takeout-1-001.zip', { 'Takeout/archive_browser.html': '<p>https://www.youtube.com/watch', [D + 'cronologia/cronologia ricerche.json']: CERCATE, [D + 'canali/canale.csv']: 'ID canale,Paese\n' + UC(9) + ',IT\n', [D + 'iscrizioni/iscrizioni.csv']: CSV, [D + 'cronologia/cronologia visualizzazioni.json']: CRONO })]);
-  assert.equal(r.video.length, 9); assert.equal(r.pubblicita, 1); assert.equal(r.musica, 1);
+  assert.equal(r.video.length, 9); assert.equal(r.pubblicita.length, 1); assert.equal(r.musica.length, 1);
   assert.deepEqual(r.iscritti, [{ id: UC(1), nome: 'Canale 1' }]);
   assert.deepEqual({ ...r.video[0], t: 0 }, { id: ID(0), t: 0, titolo: 'Alba 0 vera', canale: UC(0), nome: 'Canale 0' });
   assert.equal(r.video.at(-1).titolo, '');   // il video non c'è più: resta solo quando è stato aperto
