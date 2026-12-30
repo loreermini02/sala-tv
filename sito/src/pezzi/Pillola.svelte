@@ -1,24 +1,27 @@
 <script>
   // Un interesse: la pillola dice quanto pesa adesso, toccandola si cambia.
   import { sala } from '../lib/sala.svelte.js';
+  import { aSettimana } from '../lib/abitudini.js';
   import Icona from './Icona.svelte';
   import Interruttore from './Interruttore.svelte';
   import Tendina from './Tendina.svelte';
-  // ora: quanto pesa in questo momento, se decide la Sala. quanti: quanti video suggeriti gli toccano.
-  let { i, ora, quanti } = $props();
+  // Il peso vale anche coi Suggeriti spenti: dice dove stanno in Home i video dei canali che si seguono.
+  // ora: quanto pesa in questo momento, se decide la Sala. quanti: quanti video suggeriti gli toccano. uno: quanti a settimana con un peso normale.
+  let { i, ora, quanti, uno } = $props();
   let acceso = $derived(i.stato === 'acceso');
-  let pesi = $derived([['automatico', 'Auto', 'Decide la Sala da quello che guardi' + (i.peso === 'automatico' ? '. Ora ' + ora : '')], ['poco', 'Poco', 'La metà di Normale'], ['normale', 'Normale', ''], ['molto', 'Molto', 'Il doppio di Normale']]);
-  let modo = $derived(acceso ? pesi.find((x) => x[0] === i.peso)?.[1] || 'Auto' : 'Spento');
+  const aTema = (k) => acceso ? '. ' + aSettimana(k, uno).replace(' per tema', '') : '';
+  let pesi = $derived([['automatico', 'Auto', 'Decide la Sala da quello che finisci' + (i.peso === 'automatico' ? '. Ora ' + ora : '')], ['molto', 'Molto', 'In alto nella Home' + aTema('molto')], ['normale', 'Normale', 'A metà della Home' + aTema('normale')], ['poco', 'Poco', 'In basso nella Home' + aTema('poco')]]);
+  let modo = $derived((pesi.find((x) => x[0] === i.peso)?.[1] || 'Auto') + (acceso ? '' : ', Suggeriti spenti'));
   function togli() {
-    const { tema, stato, peso, peso_dal } = i;
-    sala.interesse(tema, null);
-    sala.avverti('«' + i.nome + '» non è più tra i tuoi interessi.', () => { sala.interesse(tema, stato); if (peso !== 'automatico') sala.ritocca(tema, { peso, peso_dal }); });
+    const { tema, stato } = i;
+    sala.interesse(tema, 'rimosso');
+    sala.avverti('«' + i.nome + '» non è più tra i tuoi interessi.', () => sala.interesse(tema, stato));
   }
 </script>
 <Tendina voce="{i.nome}: {modo}" nome="Quanto pesa {i.nome}" classe={acceso ? 'scura' : 'chiara'} largo={290} alto={380}>{#snippet testo()}<strong>{i.nome}</strong><span class="modo">{modo}</span>{/snippet}
   {#snippet children(chiudi)}
-    <div class="su"><Interruttore riga si={acceso} cambia={(si) => sala.interesse(i.tema, si ? 'acceso' : 'spento')} testo={acceso ? 'Acceso' : 'Spento'} nota={acceso ? 'Ne vedi ' + quanti : 'Nessun video suggerito su questo tema'} /></div>
-    {#if acceso}<div class="pesi" role="radiogroup" aria-label="Quanto pesa">{#each pesi as [k, nome, nota] (k)}<button role="radio" aria-checked={i.peso === k} onclick={() => { sala.pesa(i.tema, k); chiudi(); }}><span><strong>{nome}</strong>{#if nota}<span class="nota">{nota}</span>{/if}</span><span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}</div>{/if}
+    <div class="su"><Interruttore riga si={acceso} cambia={(si) => sala.interesse(i.tema, si ? 'acceso' : 'spento')} testo="Suggeriti" nota={acceso ? 'Ne vedi ' + quanti : 'Nessun video di canali che non segui'} /></div>
+    <div class="pesi" role="radiogroup" aria-label="Quanto pesa">{#each pesi as [k, nome, nota] (k)}<button role="radio" aria-checked={i.peso === k} onclick={() => { sala.pesa(i.tema, k); chiudi(); }}><span><strong>{nome}</strong>{#if nota}<span class="nota">{nota}</span>{/if}</span><span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}</div>
     <button class="togli" onclick={togli}>Togli dagli interessi</button>
   {/snippet}
 </Tendina>

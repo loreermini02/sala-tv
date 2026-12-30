@@ -3,6 +3,7 @@
   import { sala } from '../lib/sala.svelte.js';
   import { elenco, minuscola } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
+  import { posti } from '../lib/abitudini.js';
   import Domanda from './Domanda.svelte';
   import Icona from './Icona.svelte';
   import Interessi from './Interessi.svelte';
@@ -16,9 +17,10 @@
   const IN_TEMA = [['molto', 'Molto'], ['normale', 'Normale'], ['poco', 'Più vario']], DICE = { molto: 'I tuoi interessi sono più della metà del video.', normale: 'I tuoi interessi sono almeno un terzo del video.', poco: 'Basta che i tuoi interessi siano un quinto del video. Mai del tutto fuori tema.' };
   let scelgo = $state(false), imp = $derived(sala.imp), su = $derived(imp.consigli_accesi !== false);
   const nome = (t) => sala.temaDi.get(t)?.nome;
-  let miei = $derived(sala.interessi.filter((i) => i.stato !== 'rifiutato').map((i) => ({ ...i, nome: nome(i.tema) })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'it')));
+  let miei = $derived(sala.miei.map((i) => ({ ...i, nome: nome(i.tema) })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'it')));
   let gruppi = $derived(Object.entries(Object.groupBy(sala.temi, (t) => t.gruppo)).map(([g, temi]) => [g, miei.filter((i) => temi.some((t) => t.id === i.tema))]).filter((g) => g[1].length));
-  const ora = (t) => { const f = sala.forze.find((i) => i.tema === t)?.forza; return f > 1.4 ? 'molto' : f < 0.7 ? 'poco' : 'normale'; };
+  let uno = $derived(posti(imp.consigli_al_giorno, sala.accesi.map((i) => i.peso)));
+  const ora = (t) => { const f = sala.forzeMie.find((i) => i.tema === t)?.forza; return f > 1.4 ? 'molto' : f < 0.7 ? 'poco' : 'normale'; };
   // Quanti video suggeriti toccano a un interesse, se di video adatti ce ne sono abbastanza.
   const quanti = (t) => { const n = (sala.parti[t] || 0) * imp.consigli_al_giorno, ogni = Math.round(1 / n); return n > 0.67 ? 'circa ' + (n < 1.5 ? 'uno' : Math.round(n)) + ' su ' + imp.consigli_al_giorno + ' al giorno' : 'circa uno ogni ' + ogni + ' giorni'; };
   let oggi = $derived(sala.perTe), canali = $derived(new Set(oggi.map((v) => v.canale)).size), lavora = $derived(sala.daRifare || sala.cerca > 0 || sala.conti.fase === 'scarica' || sala.conti.fase === 'conta');
@@ -38,7 +40,7 @@
       </div>
       <div>
         <div class="riga"><strong>I tuoi interessi</strong><p class="nota">Più un interesse pesa, più video ti suggerisco su quel tema e più in alto stanno in Home quelli dei tuoi canali. Con Auto decide la Sala da quello che guardi; un peso scelto da te viene prima delle abitudini e non cambia senza il tuo sì.</p></div>
-        {#each gruppi as [g, suoi] (g)}<PesoGruppo nome={g} interessi={suoi} /><div class="fila pillole">{#each suoi as i (i.tema)}<Pillola {i} ora={ora(i.tema)} quanti={quanti(i.tema)} />{/each}</div>{/each}
+        {#each gruppi as [g, suoi] (g)}<PesoGruppo nome={g} interessi={suoi} /><div class="fila pillole">{#each suoi as i (i.tema)}<Pillola {i} ora={ora(i.tema)} quanti={quanti(i.tema)} {uno} />{/each}</div>{/each}
         <div class="fila nuovo"><button class="tasto" aria-expanded={scelgo} aria-label={scelgo ? 'Fatto' : 'Aggiungi un interesse'} onclick={() => { scelgo = !scelgo; }}>{#if scelgo}Fatto{:else}<Icona nome="piu" lato={18} spesso={2.4} />{/if}</button></div>
         {#if sala.domanda?.tema}<div class="sopra"><Domanda d={sala.domanda} /></div>{/if}
         {#if scelgo}<div class="riquadro sopra" transition:apre><Interessi /></div>{/if}
