@@ -18,7 +18,7 @@
   .riga { display: flex; align-items: flex-start; gap: 6px; padding-top: 10px; }
   .riga > :global(span) { margin: -9px -10px 0 0; }
   .testo { flex: 1; min-width: 0; }
-  .titolo { color: inherit; font-weight: 600; line-height: 1.32; text-decoration: none; }
+  .titolo { margin-top: -10px; padding-top: 10px; color: inherit; font-weight: 600; line-height: 1.32; text-decoration: none; }
   .sotto { padding-top: 4px; font-size: 14px; color: var(--tenue); }
   .canale { color: var(--testo); text-decoration: none; }
   .canale:hover { text-decoration: underline; text-underline-offset: 3px; }
