@@ -19,7 +19,7 @@
 </span>
 <style>
   .cop { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; }
-  img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s ease-out; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s ease-out, transform .18s ease-out; }
   .arrivata { opacity: 1; }
   .nome { position: absolute; left: 14px; top: 12px; right: 14px; color: #fff; font: 700 20px/1.2 var(--titoli); }
   .ferma { position: absolute; left: 8px; bottom: 8px; border-radius: 5px; background: var(--avviso); color: var(--testo); padding: 2px 7px; font-size: 14px; font-weight: 600; }

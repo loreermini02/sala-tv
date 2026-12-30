@@ -8,7 +8,7 @@
   let dentro = $derived(sala.schede.some((v) => v.id === x.id)), v = $derived({ ...x, stato: 'fuori', tinta: '#6B5264' }), aspetto = $state(false), errore = $state('');
   async function metti() { aspetto = true; errore = await aggiungi(x.id); aspetto = false; }
 </script>
-<article>
+<article class={{ viva: dentro }}>
   {#if dentro}<a class="tutta" href="#/video/{x.id}" tabindex="-1" aria-hidden="true"><Copertina {v} /></a>{:else}<Copertina {v} />{/if}
   <div class="righe3 titolo">{x.titolo}</div>
   <div class="sotto">{x.nome}, {quando(x.pubblicato)}</div>

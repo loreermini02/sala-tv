@@ -94,7 +94,7 @@
         {#if t}
           <section aria-label="Per te">
             <div class="capo"><h2>Per te</h2>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Consiglio precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Consiglio successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
-            {#key t.id}<div class="entra grande">
+            {#key t.id}<div class="entra grande viva">
               <a href="#/video/{t.id}" aria-label={t.titolo}><Copertina v={t} grande subito /></a>
               <div class="accanto"><div class="nome-t"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a><Segnalibro v={t} /></div>
               <div class="chi"><a class="canale" href="#/canale/{t.canale}">{t.nome}</a>, {quando(t.pubblicato)}</div>
@@ -108,7 +108,7 @@
             <div class="capo"><h2>Da riprendere</h2></div>
             <div class="ripresi">
               {#each sala.riprendi.slice(0, stato.riprendi) as v (v.id)}
-                <a href="#/video/{v.id}" class="ripreso"><span class="mini"><Copertina {v} /></span><span class="testo"><span class="righe2 forte">{v.titolo}</span><span class="nota">{v.nome}</span><span class="da">Riprendi da {minuto(v.vista.punto)}</span></span></a>
+                <a href="#/video/{v.id}" class="ripreso viva"><span class="mini"><Copertina {v} /></span><span class="testo"><span class="righe2 forte">{v.titolo}</span><span class="nota">{v.nome}</span><span class="da">Riprendi da {minuto(v.vista.punto)}</span></span></a>
               {/each}
               {#if sala.riprendi.length > stato.riprendi}<button class="tasto" onclick={() => { stato.riprendi = 99; }}>Mostra gli altri {sala.riprendi.length - stato.riprendi}</button>{/if}
             </div>
@@ -180,7 +180,8 @@
   .ripreso { display: flex; gap: 12px; color: inherit; text-decoration: none; font-weight: 400; }
   .mini { flex: none; width: 152px; }
   .testo { min-width: 0; font-size: 15px; line-height: 1.3; }
-  .forte { font-weight: 600; }
+  .forte { font-weight: 600; transition: color .16s ease-out; }
+  .ripreso:hover .forte { color: var(--prugna3); }
   .testo .nota, .da { display: block; padding-top: 3px; }
   .da { font-size: 14px; font-weight: 700; }
   .canali { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 0 22px; }

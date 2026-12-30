@@ -22,7 +22,7 @@
       <button class="tasto" aria-pressed={modifica} onclick={() => { modifica = !modifica; sicuro = false; errore = ''; }}>{modifica ? 'Fatto' : 'Modifica'}</button>
       {#if modifica}<button class="tasto vuoto" onclick={() => { if (sicuro) { sala.eliminaPlaylist(p); vai('playlist'); } else sicuro = true; }}>{sicuro ? 'Tocca ancora per eliminarla' : 'Elimina playlist'}</button>{/if}</div>
     {#each video as v, i (v.id)}
-      <article>
+      <article class="viva">
         <a class="mini" href="#/video/{v.id}/{id}" tabindex="-1" aria-hidden="true"><Copertina {v} subito={i < 6} /></a>
         <div class="testo"><a class="righe3 titolo" href="#/video/{v.id}/{id}">{v.titolo}</a><div class="sotto"><a href="#/canale/{v.canale}">{v.nome}</a><br>{v.tema ? v.tema + ', ' : ''}{quando(v.pubblicato)}</div><Stato {v} lungo />
           {#if modifica}<div class="fila sposta" transition:apre><button class="tasto" disabled={i === 0} aria-label="Sposta su {v.titolo}" onclick={() => sala.spostaIn(p, v.id, video[i - 1].id)}>Su</button><button class="tasto" disabled={i === video.length - 1} aria-label="Sposta giù {v.titolo}" onclick={() => sala.spostaIn(p, v.id, video[i + 1].id)}>Giù</button><button class="tasto" aria-label="Togli {v.titolo}" onclick={() => sala.togliDa(p, v)}>Togli</button></div>{/if}</div>
@@ -36,7 +36,7 @@
     <form class="fila" onsubmit={crea}><label for="nuova-playlist" class="solo-voce">Nome della nuova playlist</label><input id="nuova-playlist" class="campo" autocomplete="off" maxlength="80" bind:value={nuova} oninput={() => { errore = ''; }} placeholder="Nome della nuova playlist"><button class="tasto forte">Crea</button></form>
     {#if errore}<div class="no sotto-campo" role="alert">{errore}</div>{/if}
     <div class="griglia">{#each sala.playlist.map((x) => ({ x, vv: sala.videoDi(x) })) as { x, vv } (x.id)}
-      <a class="pila" href="#/playlist/{x.id}"><i></i><i></i><span class="cop">{#if vv[0]}<Copertina v={vv[0]} soloFoto />{/if}<b>{conta(vv.length)}</b></span><strong>{x.nome}</strong><span class="nota">{nota(vv)}</span></a>{/each}</div>
+      <a class="pila viva" href="#/playlist/{x.id}"><i></i><i></i><span class="cop">{#if vv[0]}<Copertina v={vv[0]} soloFoto />{/if}<b>{conta(vv.length)}</b></span><strong>{x.nome}</strong><span class="nota">{nota(vv)}</span></a>{/each}</div>
   </div>
 {/if}
 <style>
@@ -57,14 +57,13 @@
   .pila i + i { margin: 0 11px 2px; background: #A98BA0; }
   .cop { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #CDB2C4; }
   .cop b { position: absolute; right: 8px; bottom: 8px; border-radius: 5px; background: rgba(15, 4, 11, .86); color: #fff; padding: 2px 8px; font-size: 14px; font-weight: 600; }
-  .pila strong { display: block; padding-top: 10px; font: 700 20px/1.2 var(--titoli); overflow-wrap: anywhere; }
+  .pila strong { display: block; transition: color .16s ease-out; padding-top: 10px; font: 700 20px/1.2 var(--titoli); overflow-wrap: anywhere; }
   .pila:hover strong { color: var(--prugna3); }
   .pila .nota { display: block; padding-top: 3px; }
   article { display: flex; gap: 14px; border-top: 1px solid var(--riga); padding: 14px 0; }
   .mini { flex: none; width: 208px; }
   .testo { flex: 1; min-width: 0; }
   .titolo { color: inherit; font-weight: 600; line-height: 1.3; text-decoration: none; }
-  .titolo:hover { color: var(--prugna3); }
   .sotto { padding: 4px 0 2px; font-size: 14px; color: var(--tenue); }
   .sotto a { color: var(--testo); text-decoration: none; }
   .sotto a:hover { text-decoration: underline; text-underline-offset: 3px; }
