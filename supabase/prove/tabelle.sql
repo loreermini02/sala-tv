@@ -18,7 +18,7 @@ select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');
 select pg_temp.rifiuta('senza accesso non si prende la Sala', 'select public.prendi_sala()');
-select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 5);
+select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 6);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('il primo la prende', prendi_sala());
 insert into canali (id, nome, seguito) values ('UCaaaaaaaaaaaaaaaaaaaaaa', 'Canale di prova', true);
@@ -39,6 +39,8 @@ select pg_temp.ok('Guarda qui passa il posto', segna('aaaaaaaaaaa', '{00000000-0
 select pg_temp.ok('al 94,8% non è visto', (select visto is null from visioni));
 select segna('aaaaaaaaaaa', '{00000000-0000-0000-0000-0000000000aa}', '{}', 1, 570, '00000000-0000-0000-0000-00000000000e');
 select pg_temp.ok('al 95% è visto, 61 secondi in tutto', (select visto is not null and guardati = 61 from visioni));
+update visioni set fermato = now(); update impostazioni set aperture = array[oggi_sala()];
+select pg_temp.ok('si segna che a fermarlo è stato il tempo, e in che giorni si apre la Sala', (select fermato is not null from visioni) and (select aperture = array[oggi_sala()] from impostazioni));
 select pg_temp.rifiuta('i minuti non si ritoccano a mano', 'update public.minuti set secondi = 0');
 select salva_chiave_youtube('chiave-finta-9kQc'); select salva_chiave_youtube('chiave-nuova-7xYz');
 select pg_temp.ok('della chiave si vedono 4 lettere', (select chiave_youtube_fine = '7xYz' from impostazioni));
