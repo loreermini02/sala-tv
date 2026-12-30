@@ -6,6 +6,7 @@ create extension if not exists pg_cron;
 
 alter table public.temi add column if not exists cerca jsonb not null default '{}', drop column if exists cerca_it, drop column if exists cerca_en;   -- per ogni lingua, con quali parole cercare
 alter table public.ricerche add column if not exists lingua text;
+alter table public.ricerche drop constraint if exists ricerche_tipo_check, add constraint ricerche_tipo_check check (tipo in ('consigli', 'canali', 'video'));
 alter table public.canali add column if not exists problema text, add column if not exists titoli text[];   -- titoli: gli ultimi di un canale non seguito, aiutano a capire di cosa parla
 alter table public.impostazioni add column if not exists errore_youtube text;   -- chiave, finite, rete; vuoto: tutto bene
 
@@ -72,6 +73,14 @@ language sql immutable set search_path = '' as $$
     else (select lingua from primi where v >= 2 and v >= dopo * 1.5) end
 $$;
 
+-- Durata e formato, da come li racconta YouTube. Uno Short è verticale e dura al massimo tre minuti.
+create or replace function public.durata_di(v jsonb) returns int language sql immutable set search_path = '' as
+$$ select extract(epoch from (v #>> '{contentDetails,duration}')::interval)::int $$;
+create or replace function public.formato_di(v jsonb) returns text language sql immutable set search_path = '' as $$
+  select case when v ? 'liveStreamingDetails' then 'diretta'
+    when public.durata_di(v) <= 180 and (v #>> '{player,embedHeight}')::numeric > (v #>> '{player,embedWidth}')::numeric then 'short' else 'video' end
+$$;
+
 -- Legge i dettagli dei video e li salva. Dirette in corso e anteprime aspettano di essere finite.
 create or replace function public.prendi_video(p_id text[], p_origine text) returns int
 language plpgsql security definer set search_path = '' as $$
@@ -90,11 +99,10 @@ begin
       select v ->> 'id', v #>> '{snippet,channelId}', v #>> '{snippet,title}', coalesce(v #>> '{snippet,description}', ''), d, (v #>> '{snippet,publishedAt}')::timestamptz,
         coalesce(nullif(nullif(lower(split_part(coalesce(v #>> '{snippet,defaultAudioLanguage}', v #>> '{snippet,defaultLanguage}'), '-', 1)), 'zxx'), 'und'),
           public.lingua_di(concat_ws(E'\n', v #>> '{snippet,title}', v #>> '{snippet,description}'))),
-        case when v ? 'liveStreamingDetails' then 'diretta'
-          when d <= 180 and (v #>> '{player,embedHeight}')::numeric > (v #>> '{player,embedWidth}')::numeric then 'short' else 'video' end,
+        public.formato_di(v),
         public.capitoli_di(coalesce(v #>> '{snippet,description}', '')),
         case when v #>> '{status,embeddable}' = 'false' then 'solo_youtube' else 'ok' end, p_origine
-      from pg_temp.arrivi, lateral (select extract(epoch from (v #>> '{contentDetails,duration}')::interval)::int d) q
+      from pg_temp.arrivi, lateral (select public.durata_di(v) d) q
       on conflict (id) do update set titolo = excluded.titolo, descrizione = excluded.descrizione, durata = excluded.durata, lingua = excluded.lingua,
         formato = excluded.formato, capitoli = excluded.capitoli, stato = excluded.stato, aggiornato = now(),
         temi = case when x.titolo = excluded.titolo then x.temi end,      -- titolo cambiato: da valutare di nuovo
@@ -269,6 +277,24 @@ begin
     from jsonb_array_elements(public.yt('channels', jsonb_build_object('part', 'snippet,statistics', 'id', trovati, 'maxResults', '50')) -> 'items') e);
 end $$;
 
+-- I video che ci sono su YouTube, nell'ordine in cui li dà YouTube. Non salva niente: entrano nella Sala solo con aggiungi_video.
+-- Fuori le dirette in corso, e gli Short se la regola di tutti i canali non li vuole.
+create or replace function public.cerca_video(p_parole text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare trovati text[];
+begin
+  perform public.solo_io();
+  if public.ricerche_oggi() >= 98 then raise exception 'youtube: finite'; end if;
+  insert into public.ricerche (tipo, parole) values ('video', p_parole);
+  select array_agg(e #>> '{id,videoId}' order by n) into trovati from jsonb_array_elements(public.yt('search', jsonb_build_object('part', 'id', 'type', 'video', 'q', p_parole, 'maxResults', '30', 'videoEmbeddable', 'true')) -> 'items') with ordinality x(e, n);
+  if trovati is null then return '[]'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', v ->> 'id', 'titolo', v #>> '{snippet,title}', 'canale', v #>> '{snippet,channelId}', 'nome', v #>> '{snippet,channelTitle}',
+      'pubblicato', v #>> '{snippet,publishedAt}', 'durata', public.durata_di(v), 'formato', public.formato_di(v)) order by array_position(trovati, v ->> 'id')), '[]')
+    from jsonb_array_elements(public.yt('videos', jsonb_build_object('part', 'snippet,contentDetails,status,player,liveStreamingDetails', 'id', array_to_string(trovati, ','), 'maxHeight', '720', 'maxResults', '50')) -> 'items') v
+    where coalesce(v #>> '{snippet,liveBroadcastContent}', 'none') = 'none' and coalesce(v #>> '{status,embeddable}', 'true') = 'true'
+      and not (public.formato_di(v) = 'short' and exists (select 1 from public.filtri where canale is null and campo = 'formato' and valore = 'short' and verso = 'no')));
+end $$;
+
 create or replace function public.segui_canale(p_id text) returns int
 language plpgsql security definer set search_path = '' as $$
 declare c jsonb := public.trova_canale(p_id);
@@ -305,11 +331,11 @@ begin
   return public.titoli_mancanti(10);
 end $$;
 
-revoke execute on function public.yt(text, jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
+revoke execute on function public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
   public.parole_di(text), public.passa(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(),
-  public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
-grant execute on function public.trova_canale(text), public.cerca_canali(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
+  public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
+grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso() to authenticated;
 
 select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
 select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');

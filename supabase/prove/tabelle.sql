@@ -18,7 +18,7 @@ select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');
 select pg_temp.rifiuta('senza accesso non si prende la Sala', 'select public.prendi_sala()');
-select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 4);
+select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 5);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('il primo la prende', prendi_sala());
 insert into canali (id, nome, seguito) values ('UCaaaaaaaaaaaaaaaaaaaaaa', 'Canale di prova', true);

@@ -242,7 +242,7 @@ alter table public.consigli add column if not exists giorno date not null defaul
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 4';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 5';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);

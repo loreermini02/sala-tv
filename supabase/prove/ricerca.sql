@@ -27,6 +27,7 @@ begin
     select jsonb_agg(jsonb_build_object('snippet', jsonb_build_object('title', 'Titolo ' || n), 'contentDetails', jsonb_build_object('videoId', 'aaaaaaaaa0' || n, 'videoPublishedAt', case when n = 7 and m = 'nuovo' then now() + interval '1 minute' else now() - (8 - n) * interval '1 day' end)) order by n desc) into j
       from generate_series(case when m = 'nuovo' then 1 else 2 end, case when m = 'nuovo' then 7 else 6 end) n;
   elsif u like '%/search?%type=channel%' or (u like '%/search?%' and u like '%channel&%' and u not like '%videoEmbeddable%') then j := '[{"id":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa"}}]';
+  elsif u like '%/search?%' and u like '%q=brevi%' then j := '[{"id":{"videoId":"aaaaaaaaa05"}},{"id":{"videoId":"aaaaaaaaa03"}},{"id":{"videoId":"aaaaaaaaa04"}},{"id":{"videoId":"sssssssss01"}}]';
   elsif u like '%/search?%' then
     j := '[{"id":{"videoId":"sssssssss01"},"snippet":{"channelId":"UCbbbbbbbbbbbbbbbbbbbbbb"}},{"id":{"videoId":"sssssssss02"},"snippet":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa"}},{"id":{"videoId":"sssssssss03"},"snippet":{"channelId":"UCbbbbbbbbbbbbbbbbbbbbbb"}}]';
   elsif u like '%/channels?%' then j := case when u like '%nessuno%' then '[]' else '[{"id":"UCaaaaaaaaaaaaaaaaaaaaaa","snippet":{"title":"Canale A","customUrl":"@canalea","thumbnails":{"default":{"url":"https://yt3.ggpht.com/a"}}},"statistics":{"subscriberCount":"1200"}}]'::jsonb end;
@@ -64,7 +65,11 @@ select pg_temp.ok('testo a caso', trova_canale('ciao') is null);
 select pg_temp.ok('cerca canali per nome', jsonb_array_length(cerca_canali('canale')) = 1);
 select pg_temp.ok('di base niente Short e nessun limite', (select count(*) = 1 and min(valore) = 'short' from filtri) and (select count(*) = 1 from regole where generale));
 select pg_temp.ok('gli Short restano fuori già all''inizio', segui_canale('@canalea') = 4 and not exists (select 1 from video where formato = 'short'));
+select pg_temp.ok('cerca video: nell''ordine di YouTube, senza Short e senza chi non si può guardare qui', (select string_agg(x ->> 'id', ',') = 'aaaaaaaaa05,sssssssss01' from jsonb_array_elements(cerca_video('brevi')) x));
+select pg_temp.ok('cercare video non salva niente, ma si conta', not exists (select 1 from video where id = 'sssssssss01') and (select count(*) = 1 from ricerche where tipo = 'video' and parole = 'brevi'));
 delete from filtri; reset role; delete from video; set role authenticated;
+select pg_temp.ok('senza quella regola gli Short si trovano, con durata e canale', (select count(*) = 3 and bool_or(x ->> 'formato' = 'short' and x ->> 'durata' = '58' and x ->> 'nome' = 'Canale') from jsonb_array_elements(cerca_video('brevi')) x));
+select pg_temp.ok('le dirette non ancora cominciate restano fuori', jsonb_array_length(cerca_video('altro')) = 2);
 select pg_temp.ok('seguendo un canale entrano gli ultimi 5', segui_canale('@canalea') = 5);
 select pg_temp.ok('Short riconosciuto', (select formato = 'short' from video where id = 'aaaaaaaaa03'));
 select pg_temp.ok('solo su YouTube riconosciuto', (select stato = 'solo_youtube' from video where id = 'aaaaaaaaa04'));
@@ -126,6 +131,7 @@ select pg_temp.ok('torna a posto da solo', (select errore_youtube is null from i
 insert into ricerche (tipo, parole) select 'canali', 'x' from generate_series(1, 98);
 set role authenticated;
 select pg_temp.rifiuta('non supera le 100 ricerche', $$select public.cerca_canali('x')$$, 'youtube: finite');
+select pg_temp.rifiuta('nemmeno cercando video', $$select public.cerca_video('x')$$, 'youtube: finite');
 set sala.chi = '00000000-0000-0000-0000-000000000002';
 select pg_temp.rifiuta('un altro non può usare la chiave', $$select public.trova_canale('@canalea')$$, 'Non è la tua Sala');
 reset role; select pg_temp.ok('tre lavori a orario', (select count(*) = 3 from cron.job));
