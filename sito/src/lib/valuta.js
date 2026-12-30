@@ -23,16 +23,17 @@ async function giro(sala) {
   if (error) throw Object.assign(new Error(error.message), { codice: error.code, stato: status });
   if (!count) return;
   sala.conti = { fase: 'conta', fatti: 0, tot: count, scarico: 0 };
+  for (let i = 0; i < 20 && await fai('dettagli_adesso') > 0; i++);   // parole chiave e categoria dei video entrati prima che la Sala le chiedesse
   for (let i = 0; i < 8 && await fai('titoli_adesso') > 0; i++);
   let gruppo = [];
   for (;;) {
-    const v = await chiedi(mancano(sala, 'id,titolo,descrizione,canale,di:canali(titoli)').order('entrato', { ascending: false }).limit(20));
+    const v = await chiedi(mancano(sala, 'id,titolo,descrizione,parole_chiave,categoria,canale,di:canali(nome,titoli)').order('entrato', { ascending: false }).limit(20));
     if (!v.length) break;
     await accendi(sala);
     sala.conti = { ...sala.conti, fase: 'conta', tot: Math.max(sala.conti.tot, sala.conti.fatti + v.length) };
     for (const x of v) {
       const suoi = sala.canaleDi.get(x.canale)?.seguito ? [...sala.video, ...v].filter((y) => y.canale === x.canale) : [], titoli = suoi.length ? [...new Set(suoi.map((y) => y.titolo))].slice(0, 5) : x.di?.titoli || [];
-      gruppo.push(await parla({ video: { id: x.id, titolo: x.titolo, descrizione: x.descrizione, titoli } }));
+      gruppo.push(await parla({ video: { id: x.id, titolo: x.titolo, descrizione: x.descrizione, parole_chiave: x.parole_chiave, categoria: x.categoria, nome: x.di?.nome, titoli } }));
       sala.conti = { ...sala.conti, fatti: sala.conti.fatti + 1 };
     }
     if (!await fai('salva_temi', { p: gruppo })) break;   // niente salvato: meglio fermarsi che girare a vuoto
