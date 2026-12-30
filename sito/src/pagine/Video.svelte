@@ -52,18 +52,20 @@
   }
   // Tornata la rete, il video che non era partito ci riprova da solo.
   $effect(() => { if (sala.internet && modo === 'fermo' && caduta) avvia(); caduta = !sala.internet; });
+  // Se un'estensione blocca la pubblicità, il player resta nero e non dà nessun errore: si vede solo che il video non va avanti.
+  let nero = $state(false), iniziato = false, inizio = 0, fermoDa = 0;
   let partito = $state(false), caduta = false;
   $effect(() => { if (pronta && dove && !partito && !nonPuo && tempo.giorno && modo !== 'finito') { partito = true; avvia(); } });
   $effect(() => { const f = () => { if (document.hidden) manda(); }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', manda); addEventListener('keydown', tasti);
     return () => { chiuso = true; manda(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
 
-  function chiudiPlayer() { clearInterval(giro); clearTimeout(lento); p?.destroy?.(); p = null; va = corre = false; if (modo === 'va' || modo === 'carica') modo = 'chiuso'; }
+  function chiudiPlayer() { clearInterval(giro); clearTimeout(lento); p?.destroy?.(); p = null; va = corre = nero = false; if (modo === 'va' || modo === 'carica') modo = 'chiuso'; }
   let lento;
   async function avvia(daCapo = false) {
     if (v.guaio === 'rimosso') { modo = 'rimosso'; return; }
     if (v.guaio === 'solo_youtube') { modo = 'soloYoutube'; return; }
     const x = sala.visioni[id]; modo = 'carica';
-    punto = daCapo || !x || x.visto || (v.durata && x.punto > v.durata - 10) ? 0 : x.punto; prima = punto;
+    punto = daCapo || !x || x.visto || (v.durata && x.punto > v.durata - 10) ? 0 : x.punto; prima = inizio = punto; iniziato = nero = false; fermoDa = 0;
     let YT;
     try { YT = await preparaPlayer(); } catch { modo = 'fermo'; return; }
     if (chiuso || nonPuo) return;
@@ -83,6 +85,7 @@
   function batti() {
     if (!p?.getCurrentTime) return;
     punto = p.getCurrentTime() || punto;
+    if (!iniziato) { iniziato = punto > inizio + 1; nero = !iniziato && modo === 'va' && ++fermoDa >= 12; }
     if (!va) return;
     if (scaduto) finendo = true;
     // Se cambia chi paga, per esempio finito il limite comincia un Time Extra, i secondi di prima si mandano a parte.
@@ -107,7 +110,7 @@
     else modo = 'fermo';
   }
   async function guardaQui() { try { await fai('guarda_qui', { p_dispositivo: dispositivo() }); modo = 'va'; p?.playVideo(); } catch (e) { sala.inciampa(e); } }
-  const salta = (s) => { punto = s; p?.seekTo(s, true); p?.playVideo(); };
+  const salta = (s) => { punto = s; if (!iniziato) inizio = s; p?.seekTo(s, true); p?.playVideo(); };
   const velocita = (d) => { const n = VELOCITA[Math.min(6, Math.max(0, VELOCITA.indexOf(vel) + d))] ?? 1; vel = d ? n : 1; p?.setPlaybackRate(vel); };
   function tasti(e) {
     if (e.target.closest?.('input,textarea,select,button,a') || e.metaKey || e.ctrlKey || e.altKey || !p) return;
@@ -144,6 +147,7 @@
         <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
         {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
+      {#if nero && sala.internet}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
       {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è tra i visti.</div>{/if}
       <div class="info">
         <div>
@@ -204,6 +208,8 @@
   .vel .ora { width: 68px; font-size: 18px; font-weight: 700; }
   .manca { font-size: 15px; color: #E3CDDB; }
   .appena { margin-top: 12px; border-radius: 10px; background: var(--avviso); color: var(--testo); padding: 10px 14px; font-weight: 600; }
+  .nero { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; border-radius: 12px; background: #3A1A2E; padding: 10px 10px 10px 16px; font-size: 15px; }
+  .nero .tasto { flex: none; }
   .info { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px 56px; padding-top: 24px; }
   h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
   h2 { padding: 28px 0 10px; }
