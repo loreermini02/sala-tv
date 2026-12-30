@@ -1,9 +1,10 @@
-// Quello che c'è su YouTube e non è nella Sala. Costa due delle 100 ricerche al giorno, una per i canali e una per i video: parte solo con Invio o con il pulsante.
+// Quello che c'è su YouTube e non è nella Sala. Costa due delle 100 ricerche al giorno, una per i canali e una per i video: parte solo con Invio o accendendo l'icona.
 import { sala } from './sala.svelte.js';
 import { fai, tipoDi, DETTI } from './rete.js';
 import { eCanale, piano } from './testi.js';
 
 class Fuori {
+  acceso = $state(localStorage.getItem('sala:youtube') !== 'no');   // l'icona nella barra: resta com'è stata lasciata
   per = $state('');                 // le parole dell'ultima ricerca
   cerco = $state(false); errore = $state('');
   canali = $state.raw([]); video = $state.raw([]);
@@ -11,10 +12,12 @@ class Fuori {
   prima = $state.raw(new Set()); miei = $state.raw(new Set());
   #giro = 0;
 
-  vale(q) { return !!this.per && piano(q.trim()) === piano(this.per); }
+  // Con delle parole già scritte, accenderla fa partire la ricerca.
+  cambia(q) { this.acceso = !this.acceso; localStorage.setItem('sala:youtube', this.acceso ? 'si' : 'no'); if (this.acceso) this.cerca(q); }
+  vale(q) { return this.acceso && !!this.per && piano(q.trim()) === piano(this.per); }
   async cerca(q) {
     q = q.trim();
-    if (!q || (this.vale(q) && (this.cerco || !this.errore))) return;   // la stessa ricerca non si paga due volte
+    if (!q || !this.acceso || (this.vale(q) && (this.cerco || !this.errore))) return;   // la stessa ricerca non si paga due volte
     const giro = ++this.#giro, link = eCanale(q);
     this.per = q; this.cerco = true; this.errore = ''; this.canali = []; this.video = []; this.miei = new Set();
     const prima = this.prima = new Set([...sala.schede, ...sala.seguiti].map((x) => x.id));

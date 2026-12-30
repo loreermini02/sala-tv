@@ -42,7 +42,7 @@
   }
   let lista = $derived(cercando ? sala.schede.filter((v) => trova(v.cerca, v.id)) : filtro === 'tutti' ? sala.home : tempi.find((f) => f.id === filtro)?.lista || sala.home.filter((v) => v.temi?.[filtro] >= 30));
   let titolo = $derived(cercando ? 'Nella Sala' : filtro === 'tutti' ? 'Ultimi video' : [...tempi, ...filtri].find((f) => f.id === filtro).nome);
-  let nellaSala = $derived((elenco([canali.length && conta(canali.length, 'canale', 'canali'), lista.length && conta(lista.length)].filter(Boolean)) || 'Niente') + ' per «' + stato.q.trim() + '»');
+  let nellaSala = $derived((elenco([canali.length && conta(canali.length, 'canale', 'canali'), lista.length && conta(lista.length)].filter(Boolean)) || 'Niente') + ' per «' + stato.q.trim() + '».' + (fuori.acceso && !cercato ? ' Con Invio cerco anche su YouTube.' : ''));
   let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
   let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
   let lavoro = $derived(sala.cerca ? 'Cerco video nuovi per i tuoi interessi…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
@@ -61,8 +61,9 @@
 
 <div class="testa">
   <form class="cerca" role="search" onsubmit={cerca}><label for="cerca" class="solo-voce">Cerca video e canali</label><span class="lente"><Icona nome="cerca" lato={20} /></span>
-    <input id="cerca" type="text" autocomplete="off" spellcheck="false" bind:value={stato.q} placeholder="Cerca video e canali, con Invio anche su YouTube">
-    {#if stato.q}<button type="button" class="tondo" aria-label="Cancella la ricerca" onclick={() => { stato.q = ''; }}><Icona nome="via" lato={18} /></button>{/if}</form>
+    <input id="cerca" type="text" autocomplete="off" spellcheck="false" bind:value={stato.q} placeholder={fuori.acceso ? 'Cerca nella Sala e, con Invio, su YouTube' : 'Cerca nella Sala'}>
+    {#if stato.q}<button type="button" class="tondo" aria-label="Cancella la ricerca" onclick={() => { stato.q = ''; }}><Icona nome="via" lato={18} /></button>{/if}
+    <button type="button" class="tondo youtube" aria-pressed={fuori.acceso} aria-label="Cerca anche su YouTube" title={fuori.acceso ? 'Cerca anche su YouTube: acceso' : 'Cerca anche su YouTube: spento'} onclick={() => fuori.cambia(stato.q)}><span><Icona nome="youtube" lato={22} /></span></button></form>
   <button class="nuovo" aria-expanded={aggiungi} onclick={() => { aggiungi = !aggiungi; errore = ''; }}><Icona nome={aggiungi ? 'via' : 'piu'} lato={18} />{aggiungi ? 'Chiudi' : 'Aggiungi un video'}</button>
 </div>
 <div class="onde" aria-hidden="true"></div>
@@ -122,7 +123,7 @@
   {#if !cercando && !sala.schede.length && !sala.seguiti.length}
     <div class="invito"><h1>Comincia da un canale</h1><p>Qui arrivano i video dei canali che scegli tu, e di nessun altro.</p><button class="tasto forte" onclick={() => vai('canali')}>Aggiungi il primo canale</button></div>
   {:else}
-    <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{#if !cercato}<button class="tasto forte" onclick={cerca}>Cerca anche su YouTube</button>{/if}{:else}<h2>{titolo}</h2>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
+    <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{:else}<h2>{titolo}</h2>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
     {#if canali.length}<div class="canali">{#each tuttiCanali ? canali : canali.slice(0, 6) as c (c.id)}<a class="mio" href="#/canale/{c.id}"><Logo {c} lato={40} /><span><strong>{c.nome}</strong><span class="nota">{conta(quanti[c.id]?.length || 0)}</span></span></a>{/each}{#if canali.length > 6 && !tuttiCanali}<button class="tasto" onclick={() => { tuttiCanali = true; }}>Mostra tutti</button>{/if}</div>{/if}
     {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} righe={cercato ? 1 : 0} />
     {:else if cercando}{#if !cercato}<p class="nota">Ho guardato in tutta la Sala, visti e archivio compresi.</p>{/if}
@@ -136,9 +137,13 @@
   .onde { position: sticky; top: 61px; z-index: 4; height: 13px; margin-bottom: -13px; background: radial-gradient(circle at 12px 1px, var(--prugna) 11.5px, transparent 12px) repeat-x 0 0 / 24px 13px; pointer-events: none; }
   .cerca { position: relative; flex: 1; max-width: 620px; display: flex; align-items: center; color: #fff; }
   .lente { position: absolute; left: 14px; display: flex; color: #D9BFD0; pointer-events: none; }
-  .cerca input { width: 100%; height: 44px; border: 1px solid #8A5F7B; border-radius: 22px; padding: 0 48px 0 44px; background: var(--prugna2); color: #fff; }
+  .cerca input { width: 100%; height: 44px; border: 1px solid #8A5F7B; border-radius: 22px; padding: 0 92px 0 44px; background: var(--prugna2); color: #fff; }
   .cerca input::placeholder { color: #E3CDDB; opacity: 1; }
-  .cerca .tondo { position: absolute; right: 0; }
+  .cerca .tondo { position: absolute; right: 46px; }
+  .cerca .youtube { right: 2px; color: #D9BFD0; }
+  .youtube span { display: flex; align-items: center; justify-content: center; width: 40px; height: 32px; border-radius: 16px; transition: background-color .16s ease-out; }
+  .youtube:hover span { background: #7A3A66; }
+  .youtube[aria-pressed=true] span { background: var(--arancio); color: var(--testo); }
   .nuovo { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; border: 1px solid #8A5F7B; border-radius: 22px; padding: 0 18px 0 14px; color: #fff; font-weight: 600; }
   .nuovo:hover { background: var(--prugna2); }
   .aggiungi { background: var(--riquadro); padding: 28px var(--lato) 18px; }
