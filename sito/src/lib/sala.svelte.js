@@ -28,7 +28,7 @@ class Sala {
   imp = $state.raw({}); temi = $state.raw([]); interessi = $state.raw([]); canali = $state.raw([]); filtri = $state.raw([]);
   video = $state.raw([]); visioni = $state.raw({}); consigli = $state.raw([]); storico = $state.raw([]); rifiuti = $state.raw([]); oggi = $state.raw('');
   playlist = $state.raw([]); foglio = $state.raw(null);   // playlist: { id, nome, ids }; foglio: il video da mettere in una playlist
-  cerca = $state(0);                // ricerche di video nuovi in corso
+  cerca = $state(0);                // ricerche di video da suggerire in corso
   conti = $state({ fase: '', fatti: 0, tot: 0, scarico: 0 });   // il calcolo delle percentuali
 
   temaDi = $derived(new Map(this.temi.map((t) => [t.id, t])));
@@ -91,7 +91,7 @@ class Sala {
     if (c) {
       const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.da), a = maiuscola(c.a);
       return { tema: c.tema, txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Sì, metti ' + a, noTxt: 'No, lascia ' + da,
-        nota: 'Nelle ultime tre settimane' + (c.piu ? ' ne hai finiti ' + c.finiti + '. Vuoi che pesi di più?' : ', su ' + c.proposti + ' consigliati, ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti) + '. Vuoi che pesi di meno?') + ' Passa da ' + da + ' a ' + a + '.',
+        nota: 'Nelle ultime tre settimane' + (c.piu ? ' ne hai finiti ' + c.finiti + '. Vuoi che pesi di più?' : ', su ' + c.proposti + ' suggeriti, ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti) + '. Vuoi che pesi di meno?') + ' Passa da ' + da + ' a ' + a + '.',
         si: () => { this.pesa(c.tema, c.a); this.avverti(maiuscola(di(c.tema)) + ' ora pesa ' + a + '.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },
         // Dopo un no se ne riparla tra due mesi.
         no: () => { this.ritocca(c.tema, { peso_dal: new Date(Date.now() + (60 - FINESTRA) * 864e5).toISOString() }); this.avverti('Va bene, ' + di(c.tema) + ' resta a ' + da + '.'); } };
@@ -354,7 +354,7 @@ class Sala {
     this.consigli = this.consigli.map((x) => x === c ? { ...c, esito } : x);
     this.rifiuti = esito === 'non_interessa' ? [...this.rifiuti, { video: id, proposto: c.proposto, dati: c.dati }] : this.rifiuti.filter((x) => x.video !== id);
     this.salva({ t: 'consigli', a: 'update', v: { esito }, dove: { video: id } });
-    if (esito === 'non_interessa') this.avverti('Va bene, ne proporrò meno così.', () => this.esito(id, c.esito));
+    if (esito === 'non_interessa') this.avverti('Va bene, ne suggerirò meno così.', () => this.esito(id, c.esito));
   }
   async aggiungiVideo(id) { const si = await fai('aggiungi_video', { p_id: id }); if (si) { await this.aggiorna(); this.lavora(); } return si; }
 

@@ -1,5 +1,5 @@
 <script>
-  // In che lingue cercare i video consigliati: anche più di una, il menù resta aperto mentre si sceglie.
+  // In che lingue cercare i video suggeriti: anche più di una, il menù resta aperto mentre si sceglie.
   import { sala } from '../lib/sala.svelte.js';
   import { LINGUE, elenco, maiuscola } from '../lib/testi.js';
   import Icona from './Icona.svelte';
@@ -8,8 +8,8 @@
   let scelte = $derived(!mie.length ? 'Scegli' : mie.length > 2 ? mie.length + ' lingue' : maiuscola(elenco(mie)));
   const cambia = (l) => sala.consiglia({ lingue_consigli: voci.filter((x) => (x.l === l) !== x.si).map((x) => x.l) });
 </script>
-<div class="riga"><span class="chi"><strong>Lingua dei video</strong><span class="nota">{mie.length > 2 ? maiuscola(elenco(mie)) : 'Quella parlata nei video consigliati'}</span></span>
-  <Tendina voce="Lingua dei video consigliati: {scelte}" nome="Lingue dei video consigliati" destra>{#snippet testo()}{scelte}{/snippet}
+<div class="riga"><span class="chi"><strong>Lingua dei video</strong><span class="nota">{mie.length > 2 ? maiuscola(elenco(mie)) : 'Quella parlata nei video suggeriti'}</span></span>
+  <Tendina voce="Lingua dei video suggeriti: {scelte}" nome="Lingue dei video suggeriti" destra>{#snippet testo()}{scelte}{/snippet}
     {#each voci as { l, nome, si } (l)}<button role="checkbox" aria-checked={si} onclick={() => cambia(l)}>{nome}<span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}
   </Tendina>
 </div>

@@ -71,7 +71,7 @@
       <h1>Ritrova la tua Sala</h1><p>Canali, interessi e video visti sono già nel tuo Supabase. Bastano i dati che hai usato la prima volta.</p>
       <form novalidate onsubmit={controlla}>{@render campi()}<div class="nota">Li trovi in Supabase con il pulsante Connect.</div>{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo}>{provo ? 'Controllo…' : 'Continua'}</button></form>
     {:else if sala.passo === 1}
-      <h1>I tuoi video, alle tue regole</h1><p>Qui trovi solo i video dei canali che scegli tu, più qualcuno nuovo in tema con i tuoi interessi. Niente home infinita.</p>
+      <h1>I tuoi video, alle tue regole</h1><p>Qui trovi solo i video dei canali che scegli tu, più qualcuno suggerito da canali che non segui, in tema con i tuoi interessi. Niente home infinita.</p>
       <div class="riquadro due"><div>Prima servono due cose tue. Si creano una volta sola, e ti guido nei prossimi passi.</div><div><strong>Un progetto Supabase</strong><div>La Sala non ha un archivio suo: canali e video visti stanno lì, e li vedi solo tu.</div></div><div><strong>Una chiave di YouTube</strong><div>Serve per cercare i canali e sapere quanto durano i video.</div></div></div>
       <div class="piede"><button class="tasto forte largo" onclick={() => vai(2)}>Comincia</button><button class="tasto vuoto largo" onclick={() => { gia = true; errore = ''; }}>Ho già una Sala</button></div>
     {:else if sala.passo === 2}
@@ -101,7 +101,7 @@
       {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />{/if}
       <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
     {:else if sala.passo === 6}
-      <h1>Che cosa ti interessa?</h1><p>Decide quali video nuovi trovi in Home, in «Da altri canali». Puoi cambiare idea quando vuoi, in Impostazioni.</p>
+      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. Puoi cambiare idea quando vuoi, in Impostazioni.</p>
       <Interessi />
       <div class="piede fermo">{#if sala.accesi.length}<button class="tasto forte largo" onclick={() => vai(7)}>Continua con {conta(sala.accesi.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={() => vai(7)}>Lo faccio dopo</button>{/if}</div>
     {:else if importa}<Importa fatto={() => { importa = false; }} />

@@ -46,7 +46,7 @@
   let nellaSala = $derived((elenco([canali.length && conta(canali.length, 'canale', 'canali'), lista.length && conta(lista.length)].filter(Boolean)) || 'Niente') + ' per «' + stato.q.trim() + '».' + (fuori.acceso && !cercato ? ' Con Invio cerco anche su YouTube.' : ''));
   let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
   let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
-  let lavoro = $derived(sala.cerca ? 'Cerco video nuovi per i tuoi interessi…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
+  let lavoro = $derived(sala.cerca ? 'Cerco video da suggerirti…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
     : sala.conti.fase === 'conta' ? 'Capisco di cosa parlano i video: ' + sala.conti.fatti + ' di ' + sala.conti.tot : sala.conti.fase === 'errore' ? 'Non sono riuscita a calcolare i temi. Riprovo alla prossima apertura.' : '');
 
   let aggiungi = $state(false), link = $state(''), errore = $state(''), aspetto = $state(false);
@@ -93,8 +93,8 @@
     {#if t || accanto}
       <div class={['alto', { due: t && accanto }]}>
         {#if t}
-          <section aria-label="Da altri canali">
-            <div class="capo"><h2>Da altri canali</h2>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Consiglio precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Consiglio successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
+          <section aria-label="Suggeriti">
+            <div class="capo"><div class="fila da"><h2>Suggeriti</h2><span class="nota">da canali che non segui</span></div>{#if sala.perTe.length > 1}<div class="fila"><button class="tondo freccia" aria-label="Suggerito precedente" onclick={() => scorri(-1)}><Icona nome="sinistra" lato={20} /></button><span class="quale" aria-live="polite">{quale + 1} di {sala.perTe.length}</span><button class="tondo freccia" aria-label="Suggerito successivo" onclick={() => scorri(1)}><Icona nome="destra" lato={20} /></button></div>{/if}</div>
             {#key t.id}<div class="entra grande viva">
               <a href="#/video/{t.id}" aria-label={t.titolo}><Copertina v={t} grande subito /></a>
               <div class="accanto"><div class="nome-t"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a><Segnalibro v={t} /></div>
@@ -163,6 +163,8 @@
   .alto:not(.due) .titolo { padding-top: 4px; font-size: 26px; }
   .due { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
   .alto section { min-width: 0; padding-bottom: 24px; }
+  .da { flex-direction: column; align-items: flex-start; gap: 0; }
+  .da .nota { font-weight: 400; }
   .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; min-height: 52px; padding-bottom: 8px; }
   .freccia { background: var(--soffice); }
   .freccia:hover { background: #E7D7E1; }

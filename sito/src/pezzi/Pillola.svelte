@@ -4,7 +4,7 @@
   import Icona from './Icona.svelte';
   import Interruttore from './Interruttore.svelte';
   import Tendina from './Tendina.svelte';
-  // ora: quanto pesa in questo momento, se decide la Sala. quanti: quanti consigli gli toccano.
+  // ora: quanto pesa in questo momento, se decide la Sala. quanti: quanti video suggeriti gli toccano.
   let { i, ora, quanti } = $props();
   let acceso = $derived(i.stato === 'acceso');
   let pesi = $derived([['automatico', 'Auto', 'Decide la Sala da quello che guardi' + (i.peso === 'automatico' ? '. Ora ' + ora : '')], ['poco', 'Poco', 'La metà di Normale'], ['normale', 'Normale', ''], ['molto', 'Molto', 'Il doppio di Normale']]);
@@ -17,7 +17,7 @@
 </script>
 <Tendina voce="{i.nome}: {modo}" nome="Quanto pesa {i.nome}" classe={acceso ? 'scura' : 'chiara'} largo={290} alto={380}>{#snippet testo()}<strong>{i.nome}</strong><span class="modo">{modo}</span>{/snippet}
   {#snippet children(chiudi)}
-    <div class="su"><Interruttore riga si={acceso} cambia={(si) => sala.interesse(i.tema, si ? 'acceso' : 'spento')} testo={acceso ? 'Acceso' : 'Spento'} nota={acceso ? 'Ne vedi ' + quanti : 'Nessun consiglio su questo tema'} /></div>
+    <div class="su"><Interruttore riga si={acceso} cambia={(si) => sala.interesse(i.tema, si ? 'acceso' : 'spento')} testo={acceso ? 'Acceso' : 'Spento'} nota={acceso ? 'Ne vedi ' + quanti : 'Nessun video suggerito su questo tema'} /></div>
     {#if acceso}<div class="pesi" role="radiogroup" aria-label="Quanto pesa">{#each pesi as [k, nome, nota] (k)}<button role="radio" aria-checked={i.peso === k} onclick={() => { sala.pesa(i.tema, k); chiudi(); }}><span><strong>{nome}</strong>{#if nota}<span class="nota">{nota}</span>{/if}</span><span class="segno"><Icona nome="fatto" lato={18} spesso={2.6} /></span></button>{/each}</div>{/if}
     <button class="togli" onclick={togli}>Togli dagli interessi</button>
   {/snippet}
