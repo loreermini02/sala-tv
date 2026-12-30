@@ -2,6 +2,7 @@
   // Il link di accesso via email: chiederlo, rimandarlo, cambiare indirizzo.
   import { sala } from '../lib/sala.svelte.js';
   import { mandaLink, collega } from '../lib/rete.js';
+  import { aggiunte, pezzo } from '../lib/aggiunte.svelte.js';
   let { inviata = $bindable(false) } = $props();
   let errore = $state(''), mando = $state(false), tra = $state(0), orologio;
   const ERRORI = { email_address_not_authorized: 'Supabase manda email solo a chi fa parte del progetto. Usa quella del tuo account Supabase.', email_address_invalid: 'Questa email non è valida.', signup_disabled: 'Nel tuo Supabase le iscrizioni sono spente. Riaccendile in Authentication, Sign In / Providers.', email_provider_disabled: 'Nel tuo Supabase l’accesso con email è spento. Riaccendilo in Authentication, Sign In / Providers.' };
@@ -21,9 +22,10 @@
   }
 </script>
 {#if inviata}
+  {#if aggiunte.accesso}<div {@attach pezzo(aggiunte.accesso)}></div>{:else}
   <h1>Tocca il link nell’email</h1>
   <p>L’ho mandata a <strong>{sala.email.trim()}</strong>. Aprila su questo computer, con questo browser: il link ti riporta qui, già dentro.</p>
-  <div class="riquadro"><strong>Non arriva?</strong><div>Guarda nello spam e controlla che sia l’email del tuo account Supabase. Se il link apre un’altra pagina, rivedi il Site URL.</div></div>
+  <div class="riquadro"><strong>Non arriva?</strong><div>Guarda nello spam e controlla che sia l’email del tuo account Supabase. Se il link apre un’altra pagina, rivedi il Site URL.</div></div>{/if}
   <div class="fila">{#if tra > 0}<span class="nota">Puoi rimandarla tra {tra} s</span>{:else}<button class="link" disabled={mando} onclick={manda}>Rimanda l’email</button>{/if}<button class="link" onclick={() => { inviata = false; errore = ''; }}>Cambia email</button></div>
   {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
 {:else}
