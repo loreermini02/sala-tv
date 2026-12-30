@@ -5,7 +5,7 @@ import { percentuali, testi } from './riconosci.js';
 const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0';
 const VERSIONE = '761b726dd34fb83930e26aab4e9ac3899aa1fa78';
 let modello, temi, nomi;
-const canali = new Map();
+const noti = new Map();   // le parole chiave e i titoli di un canale tornano uguali in molti suoi video: si calcolano una volta
 
 const vettori = async (testi) => (await modello(testi.map((t) => 'query: ' + t), { pooling: 'mean', normalize: true })).tolist();
 const scalare = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
@@ -19,9 +19,9 @@ async function prepara(elenco) {
 }
 
 async function valuta(v) {
-  const t = testi(v), uno = async (x) => x && (await vettori([x]))[0], a = await uno(t.video), p = await uno(t.parole);
-  if (t.canale && !canali.has(t.canale)) canali.set(t.canale, await uno(t.canale));   // più video dello stesso canale: si calcola una volta
-  const simile = (x) => x && temi.map((y) => scalare(x, y)), cento = percentuali(v, nomi, { video: simile(a), parole: simile(p), canale: simile(canali.get(t.canale)) });
+  const t = testi(v), uno = async (x) => x && (await vettori([x]))[0], a = await uno(t.video);
+  const noto = async (x) => { if (x && !noti.has(x)) { if (noti.size > 3000) noti.clear(); noti.set(x, await uno(x)); } return noti.get(x); }, p = await noto(t.parole), c = await noto(t.canale);
+  const simile = (x) => x && temi.map((y) => scalare(x, y)), cento = percentuali(v, nomi, { video: simile(a), parole: simile(p), canale: simile(c) });
   return { id: v.id, modello: MODELLO, temi: Object.fromEntries(nomi.map((n, i) => [n, cento[i]]).filter((x) => x[1])),
     impronta: '\\x' + a.map((x) => (Math.max(-127, Math.min(127, Math.round(x * 400))) & 255).toString(16).padStart(2, '0')).join('') };
 }
