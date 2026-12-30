@@ -151,7 +151,7 @@
   async function segui() { attesa = true; try { await sala.segui((await fai('trova_canale', { p_testo: v.canale })) || { id: v.canale, nome: v.nome, logo: v.logo }); sala.avverti('Ora segui ' + v.nome + '.'); } catch { sala.avverti('Non ci sono riuscita. Riprova tra poco.'); } attesa = false; }
   const FERMI = { fermo: ['Il player di YouTube non parte', 'Può essere la rete, o qualcosa che blocca YouTube su questo computer.'], rimosso: ['Questo video non c’è più', 'Chi l’ha pubblicato l’ha rimosso o reso privato.'], soloYoutube: ['Si può vedere solo su YouTube', 'Chi l’ha pubblicato non permette di guardarlo fuori da YouTube.'], manca: ['Questo video non è nella Sala', 'Forse l’hai tolto, o il consiglio è scaduto.'], altrove: ['Stai guardando da un’altra parte', 'La Sala va in un posto solo per volta. Se continui qui, di là si ferma.'] };
 </script>
-<section aria-label={mini ? 'Video in piccolo' : 'Video'} class={mini ? 'mini' : 'entra'}>
+<section aria-label={mini ? 'Mini-Player' : 'Video'} class={mini ? 'mini' : 'entra'}>
   {#if !mini}<div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button>
     {#if c && regola}<div class="quanto"><span>{#each quadro.pezzi as x (x.sotto)}<b class={{ poco: x.poco }}>{x.riga}</b>{:else}{#if !nonPuo}<b>Senza limiti</b>{/if}{/each}</span>{#if tempo.k.piu || ecc}<span class="vale"><i style:background={colore(regola)}></i>Regola: {tempo.k.nome(regola)}{ecc ? ', ' + nomeE(ecc) : ''}</span>{/if}</div>{/if}</div>{/if}
   <div class="palco">
@@ -176,7 +176,7 @@
       <div class="comandi">
         <div class="vel" role="group" aria-label="Velocità"><button aria-label="Rallenta" disabled={vel <= .5} onclick={() => velocita(-1)}>−</button><button class="ora" aria-label="Velocità {vel}, torna normale" onclick={() => velocita(0)}>{String(vel).replace('.', ',')}×</button><button aria-label="Accelera" disabled={vel >= 2} onclick={() => velocita(1)}>+</button></div>
         <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
-        {#if vivo}<button class="tasto scuro riduci" title="Rimpicciolisci (I)" onclick={indietro}><Icona nome="riduci" />Rimpicciolisci</button>{/if}
+        {#if vivo}<button class="tasto scuro riduci" title="Mini-Player (I)" onclick={indietro}><Icona nome="riduci" />Mini-Player</button>{/if}
         {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
       {#if nero && sala.internet && !proprio}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
@@ -210,7 +210,7 @@
   section { min-height: 100%; background: #160811; color: #F7EAF3; padding-bottom: 56px; }
   .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 var(--lato); }
   .torna { display: flex; align-items: center; gap: 6px; min-height: 48px; font-weight: 600; }
-  .riduci { margin-left: auto; min-height: 48px; }
+  .riduci { margin-left: auto; min-height: 48px; border-radius: 12px; }
   .segna { margin-left: auto; }
   .riduci + .segna { margin-left: 0; }
   /* In piccolo. I comandi stanno sotto il player, mai sopra, e il player non scende sotto i 200 px di altezza: lo chiede YouTube. */
