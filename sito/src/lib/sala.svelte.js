@@ -2,6 +2,7 @@
 import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
 import { impara, scegli, inTema, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { MODELLO } from './modello.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
 import { chiEntra } from './ingresso.js';
 import { tempo } from './tempo.svelte.js';
@@ -173,7 +174,7 @@ class Sala {
     };
     const da = new Date(Date.now() - 60 * 864e5).toISOString();
     const [ver, imp, temi, interessi, canali, filtri, orario, video, visioni, playlist, consigli, rifiuti, storico] = await Promise.all([
-      fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo,descrizione').order('ordine')), chiedi(tab('interessi').select('*')),
+      fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo').order('ordine')), chiedi(tab('interessi').select('*')),
       chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)), chiedi(tab('playlist').select('id,nome,v:playlist_video(video,posto)').order('creata')),
       chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi,canale,durata)').eq('esito', 'non_interessa').gte('proposto', da)),
       chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
@@ -377,12 +378,12 @@ class Sala {
   // Le impronte si chiedono una volta sola e restano sul computer.
   impronte = null;
   async prendiImpronte(ids, rete = true) {
-    this.impronte ??= new Map(await leggi('impronte') || []);
+    if (!this.impronte) { const x = await leggi('impronte'); this.impronte = new Map(x?.modello === MODELLO ? x.di : []); }   // quelle di un altro modello non si confrontano
     const mancano = rete ? [...new Set(ids)].filter((id) => !this.impronte.has(id)) : [];
-    for (let i = 0; i < mancano.length; i += 100) for (const x of await chiedi(tab('video').select('id,impronta').in('id', mancano.slice(i, i + 100)).not('impronta', 'is', null))) this.impronte.set(x.id, impronta(x.impronta));
+    for (let i = 0; i < mancano.length; i += 100) for (const x of await chiedi(tab('video').select('id,impronta').in('id', mancano.slice(i, i + 100)).eq('modello', MODELLO).not('impronta', 'is', null))) this.impronte.set(x.id, impronta(x.impronta));
     if (!mancano.length) return;
     if (this.impronte.size > 1500) this.impronte = new Map([...this.impronte].slice(-1000));
-    await scrivi('impronte', [...this.impronte]);
+    await scrivi('impronte', { modello: MODELLO, di: [...this.impronte] });
   }
   // I video finiti e lasciati da poco, che servono da confronto.
   #esempi() { return this.segnali.filter((s) => s.id && s.giorni < 60 && (s.forza > 0.5 || s.forza < 0)).sort((a, b) => a.giorni - b.giorni).slice(0, 60).map((s) => s.id); }
