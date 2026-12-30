@@ -4,15 +4,17 @@
   import { tempo } from '../lib/tempo.svelte.js';
   import { FESTIVI, GIORNI, colore, conArt, copre, corto, eccezioneIl, fasceTxt, finoA, ore, piuGiorni, settimana, valeIl } from '../lib/orari.js';
   import { eccezioneNuova, nomeE, urti } from '../lib/compatibili.js';
-  import { elenco, piano } from '../lib/testi.js';
+  import { elenco } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   import Eccezione from './Eccezione.svelte';
   import Icona from './Icona.svelte';
   import Interruttore from './Interruttore.svelte';
   import Logo from './Logo.svelte';
   import Settimana from './Settimana.svelte';
+  import Effetto from './Effetto.svelte';
+  import ScegliCanali from './ScegliCanali.svelte';
   let { salvata, r, inBozza, nuova, aperta, no, nome, guaio, salvo, avvisa, apri, metti, salva, annulla, elimina, tieni } = $props();
-  let cerca = $state(''), eccezione = $state(null), conferma = $state(false), oggi = $derived(tempo.giorno), regole = $derived(tempo.scelte.ora);
+  let eccezione = $state(null), conferma = $state(false), oggi = $derived(tempo.giorno), regole = $derived(tempo.scelte.ora);
   const can = (id) => sala.canaleDi.get(id) || { id, nome: sala.nomeCanale(id) }, nomeC = (id) => can(id).nome;
   // Che cosa succede oggi, in una riga; e se la regola è attiva o in pausa, con il perché.
   let stato = $derived.by(() => {
@@ -22,10 +24,9 @@
     return !salvata.attiva ? { txt: 'In pausa', perche: 'L’hai messa in pausa tu. I suoi canali seguono «' + nome(regole.at(-1)) + '».' } : e ? { txt: 'In pausa', perche: 'Eccezione in corso: «' + nomeE(e) + '», ' + (fine === oggi ? 'solo oggi.' : 'fino ' + conArt('a', fine, oggi) + '.'), riga } : { txt: 'Attiva', si: true, riga };
   });
   let domani = $derived(!nuova && tempo.k.daDomani(salvata, sala.seguiti.map((c) => c.id)));
-  // I canali che si possono aggiungere: prima quelli liberi, poi quelli già presi a quell'ora.
+  // I canali già presi a quell'ora da un'altra regola.
   let presi = $derived(aperta && !r.generale ? urti({ ...r, attiva: true, canali: sala.seguiti.map((c) => c.id) }, regole, oggi) : []);
   const dove = (id) => { const x = presi.find((y) => y.canali.includes(id)); if (x) return 'già in «' + nome(x.o) + '» a quell’ora'; const l = regole.filter((o) => o.id !== r.id && o.canali.includes(id)); return l.length ? 'anche in ' + elenco(l.map((o) => '«' + nome(o) + '»')) : ''; };
-  let altri = $derived(aperta && !r.generale ? sala.seguiti.filter((c) => !r.canali.includes(c.id) && (' ' + piano(c.nome)).includes(' ' + piano(cerca).trim())).map((c) => ({ c, dove: dove(c.id), preso: presi.some((y) => y.canali.includes(c.id)) })).sort((a, b) => a.preso - b.preso) : []);
   const mettiGiorni = (ii, d) => metti({ giorni: r.giorni.map((g, i) => ii.includes(i) ? { ...g, ...d } : g) });
   const mettiE = (id, d) => metti({ eccezioni: r.eccezioni.map((x) => x.id === id ? { ...x, ...d } : x) });
   // Comincia dal primo giorno libero, con lo stesso orario di quel giorno.
@@ -47,15 +48,12 @@
     {#if !r.generale}
       <div><Interruttore riga forte si={r.attiva} cambia={(attiva) => metti({ attiva })} testo="Regola attiva" nota="Se la metti in pausa, i suoi canali seguono «{nome(regole.at(-1))}»" />
         <input class="campo nome" type="text" autocomplete="off" maxlength="60" value={r.nome} oninput={(e) => metti({ nome: e.target.value })} aria-label="Nome della regola" placeholder="Nome, per esempio Musica"></div>
-      <div><strong>Canali</strong>
-        {#if r.canali.length}<div class="fila scelti">{#each r.canali as id (id)}<button class="scelto" aria-label="Togli {nomeC(id)}" onclick={() => metti({ canali: r.canali.filter((x) => x !== id) })}><Logo c={can(id)} lato={28} />{nomeC(id)}<Icona nome="via" lato={14} spesso={2.6} /></button>{/each}</div>{/if}
-        <input class="campo" type="text" autocomplete="off" bind:value={cerca} aria-label="Cerca tra i canali che segui" placeholder="Aggiungi un canale che segui">
-        <div class="fila altri">{#each altri.slice(0, 6) as x (x.c.id)}<button class={['altro', { preso: x.preso }]} onclick={() => { metti({ canali: [...r.canali, x.c.id] }); cerca = ''; }}><Icona nome="piu" lato={14} spesso={2.6} /><Logo c={x.c} lato={28} /><span>{x.c.nome}{#if x.dove}<small>{x.dove}</small>{/if}</span></button>{/each}</div>
-        {#if altri.length > 6}<div class="nota">E altri {altri.length - 6}: cercali per nome.</div>{:else if !altri.length}<div class="nota">{cerca ? 'Nessun canale con questo nome.' : sala.seguiti.length ? 'Ci sono già tutti.' : 'Non segui ancora nessun canale.'}</div>{/if}</div>
+      <div><ScegliCanali scelti={r.canali} cambia={(canali) => metti({ canali })} {dove} preso={(id) => presi.some((y) => y.canali.includes(id))} /></div>
     {/if}
     <div><strong>Giorni e orari</strong>
       {#if !r.generale}<div class="fila giorni" role="group" aria-label="In quali giorni vale">{#each GIORNI as n, i (n)}<button class="scegli stretto" aria-pressed={r.giorni[i].attivo} aria-label={n} onclick={() => mettiGiorni([i], { attivo: !r.giorni[i].attivo })}>{corto(i)}</button>{/each}</div>{/if}
       <Settimana giorni={r.giorni} cambia={mettiGiorni} colore={colore(r)} /><div class="nota">Dove è colorato puoi guardare. Tocca un giorno per cambiarlo.</div></div>
+    <div><strong>Quanto guarderesti</strong><Effetto {r} {regole} /></div>
     <div><div class="capo"><div><strong>Eccezioni</strong>{#if !r.eccezioni.length}<div class="nota">Date in cui l’orario cambia, come vacanze o esami.</div>{/if}</div>
         <div class="fila">{#if r.generale && !r.eccezioni.some((e) => e.feste)}<button class="link" onclick={() => { metti({ eccezioni: [...r.eccezioni, FESTIVI] }); eccezione = 'feste'; }}>Festività italiane</button>{/if}<button class="link" onclick={nuovaEccezione}>Aggiungi eccezione</button></div></div>
       {#each r.eccezioni as e (e.id)}<Eccezione {e} {r} salvata={nuova ? null : salvata} conAnche={!e.feste && eccezioneNuova(regole, r, e) && regole.some((o) => o.id !== r.id)} aperta={eccezione === e.id} apri={() => { eccezione = eccezione === e.id ? null : e.id; }} metti={(d) => mettiE(e.id, d)} elimina={() => { metti({ eccezioni: r.eccezioni.filter((x) => x.id !== e.id) }); }} />{/each}</div>
@@ -91,17 +89,6 @@
   .dentro { display: flex; flex-direction: column; gap: 22px; border-top: 1px solid var(--riga); padding: 14px; }
   .campo { height: 44px; }
   .nome { margin-top: 10px; font-weight: 600; }
-  .scelti { padding: 8px 0 10px; }
-  strong + .campo { margin-top: 8px; }
-  .scelto, .altro { display: flex; align-items: center; gap: 8px; min-height: 44px; border-radius: 10px; padding: 0 12px 0 8px; font-size: 15px; font-weight: 600; }
-  .scelto { background: var(--prugna3); color: #fff; }
-  .scelto:hover { background: #6B2456; }
-  .altri { padding-top: 10px; }
-  .altro { box-shadow: inset 0 0 0 1px var(--bordo); padding: 0 14px 0 12px; }
-  .altro:hover { background: var(--riquadro); }
-  .preso { color: var(--tenue2); }
-  small { display: block; font-size: 13px; font-weight: 400; }
-  .altri + .nota { padding-top: 8px; }
   .giorni { gap: 6px; padding: 8px 0 12px; }
   .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
   .capo .fila { gap: 18px; }

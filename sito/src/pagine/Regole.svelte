@@ -6,12 +6,14 @@
   import { tick } from 'svelte';
   import { sala } from '../lib/sala.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
-  import { COLORI, daSalvare } from '../lib/orari.js';
+  import { COLORI, daSalvare, dataTxt } from '../lib/orari.js';
   import { controllo, insieme } from '../lib/compatibili.js';
   import { tipoDi } from '../lib/rete.js';
   import Calendario from '../pezzi/Calendario.svelte';
+  import { analisi } from '../lib/analisi.svelte.js';
   import FineAvvisi from '../pezzi/FineAvvisi.svelte';
   import SchedaRegola from '../pezzi/SchedaRegola.svelte';
+  analisi.apri();
   let salvo = $state(false), regole = $derived(tempo.scelte.ora), b = $derived(banco.bozza);
   const nome = (r) => r.generale ? (tempo.k.piu || b?.nuova ? 'Tutti gli altri canali' : 'Tutti i canali') : r.nome || 'Nuova regola';
   let mostrate = $derived([...(b?.nuova && !regole.some((r) => r.id === b.r.id) ? [b.r] : []), ...regole.map((r) => b?.r.id === r.id ? b.r : r)]);
@@ -68,13 +70,19 @@
           apri={() => { if (b) avvisa(); else banco = { aperta: banco.aperta === r.id ? null : r.id, bozza: null }; }} metti={(d) => metti(r, d)} salva={(togli) => manda(r, togli)} annulla={chiudi} elimina={() => elimina(r)} {tieni} />
       {/each}
     </section>
-    <section class="lato"><FineAvvisi /></section>
+    <div class="lato">
+      <section aria-label="Le tue abitudini su YouTube" class="abitudini"><h2>Le tue abitudini su YouTube</h2><p>{analisi.c ? 'Quando guardi, di che cosa e quali canali tornano. Ultimo caricamento: ' + dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) + '.' : 'Carica la tua cronologia: vedi quando e che cosa guardi, e quanto cambierebbe con ogni regola.'}</p>
+        <div class="fila"><a class="tasto" href="#/analisi">{analisi.c ? 'Riapri l’analisi' : 'Guarda le tue abitudini'}</a>{#if analisi.c}<a class="link" href="#/analisi/nuova">Carica una nuova analisi</a>{/if}</div></section>
+      <section><FineAvvisi /></section></div>
   </div>
 </div>
 <style>
   p { padding: 8px 0 18px; color: var(--tenue); }
   .colonne { display: flex; flex-wrap: wrap; gap: 36px 44px; align-items: flex-start; }
   .larga { flex: 1.75 1 480px; min-width: 0; }
+  .abitudini { margin-bottom: 36px; }
+  .abitudini .fila { align-items: center; gap: 4px 16px; }
+  .abitudini .tasto { color: inherit; text-decoration: none; }
   .lato { flex: 1 1 280px; min-width: 0; }
   .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-bottom: 14px; }
 </style>
