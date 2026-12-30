@@ -28,7 +28,7 @@ create table if not exists public.temi (
   id text primary key,
   nome text not null unique,
   gruppo text not null,
-  descrizione text not null,          -- le parole che il modello confronta con i video
+  descrizione text not null,          -- per chi legge: la Sala riconosce il tema con i numeri di sito/src/lib/vettori.json
   ordine int not null
 );
 
