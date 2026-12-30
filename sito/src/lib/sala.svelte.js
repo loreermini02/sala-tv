@@ -101,7 +101,9 @@ class Sala {
     const foto = localStorage.getItem(ACCESSO) && await leggi('foto:' + this.conf.url);
     if (foto) { for (const k of FOTO) if (foto[k] !== undefined) this[k] = foto[k]; if (this.pronta()) this.fase = 'dentro'; }
     if (scaduto) return this.rompi('link');
-    if (!this.internet) return;   // c'è un avviso solo; si riparte da sola quando torna
+    if (this.internet) await this.collegati(!!foto);   // altrimenti c'è un avviso solo; si riparte da sola quando torna
+  }
+  async collegati(foto) {
     try {
       await collega(this.conf, (che, s) => this.cambiaAccesso(che, s));
       if (!await sessione()) { if (foto) this.rompi('accesso'); else { this.fase = 'avvio'; this.passo = 3; } return; }
@@ -177,12 +179,14 @@ class Sala {
   }
 
   // Le modifiche si mettono in fila: se manca la rete restano sul computer e partono dopo.
-  coda = null; inFila = null;
-  async salva(op) { this.coda ??= await leggi('coda') || []; this.coda.push(op); this.ricorda(); return this.svuotaCoda(); }
+  coda = null; letta = null; inFila = null;
+  leggiCoda() { return this.letta ??= leggi('coda').then((c) => { this.coda = c || []; }); }
+  // La fila si scrive subito: chiudendo la Sala senza rete non si perde niente.
+  async salva(op) { await this.leggiCoda(); this.coda.push(op); this.ricorda(); await scrivi('coda', this.coda); return this.svuotaCoda(); }
   svuotaCoda() {
     return this.inFila ??= (async () => {
       await collegata;
-      this.coda ??= await leggi('coda') || [];
+      await this.leggiCoda();
       while (this.coda.length) {
         const { t, a, v, su, dove, f } = this.coda[0];
         await scrivi('coda', this.coda);
@@ -364,7 +368,7 @@ class Sala {
 export const sala = new Sala();
 
 addEventListener('offline', () => { sala.internet = false; });
-addEventListener('online', () => { sala.internet = true; if (sala.fase === 'apre' || sala.fase === 'guasto' || !sala.ultima) sala.fase !== 'avvio' && sala.ricomincia(); else sala.rinfresca(true); });
+addEventListener('online', () => { sala.internet = true; if (sala.fase === 'dentro' && !sala.ultima) sala.collegati(true); else if (sala.fase === 'apre' || sala.fase === 'guasto') sala.ricomincia(); else sala.rinfresca(true); });
 document.addEventListener('visibilitychange', () => sala.rinfresca());
 setInterval(() => sala.rinfresca(), 6e4);
 tempo.nuovoGiorno = () => sala.rinfresca(true);
