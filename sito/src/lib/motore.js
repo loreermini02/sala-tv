@@ -5,6 +5,6 @@ export async function accendi(temi, scarico = () => {}) {
   w.onerror = (e) => giu(e.message || 'il calcolo non parte');
   w.onmessage = ({ data }) => data.scarico !== undefined ? scarico(data.scarico) : data.errore ? giu(data.errore) : attesa.si(data.fatto);
   const parla = (m) => new Promise((si, no) => { if (fermo) return no(fermo); attesa = { si, no }; w.postMessage(m); });
-  await parla({ temi: temi.map(({ id, descrizione }) => ({ id, descrizione })) });
+  await parla({ temi: temi.map((t) => t.id) });
   return { valuta: (video) => parla({ video }), spegni: () => w.terminate() };
 }

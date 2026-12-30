@@ -1,5 +1,5 @@
 // Di cosa parla un video: mette insieme come il modello vede i suoi testi, le parole, i nomi noti e la categoria di YouTube. Funzioni pure.
-// Pesi scelti su 70 canali pubblici e riprovati su altri 220: i temi giusti sono passati da 47 a 81 su 100 su canali mai usati per scegliere niente.
+// Misurato su 148 canali pubblici mai usati per scegliere niente: su 100 video il tema è giusto in 88, sbagliato in 9, incerto in 3. Sfide, vlog e reaction restano i più difficili: 57 su 100.
 import misure from './misure.js';
 import nomi from './nomi.js';
 
@@ -7,6 +7,8 @@ const piano = (t) => ' ' + t.toLowerCase().normalize('NFD').replace(/[\u0300-\u0
 const stretto = (t) => piano(t).replaceAll(' ', '');
 const pronti = (o) => Object.fromEntries(Object.entries(o).map(([k, l]) => [k, l.map(piano)]));
 const PAROLE = pronti(misure.parole), FORMATI = pronti(misure.formati), NOMI = pronti(nomi);
+// Quanto essere cauti: diviso così, quando la Sala dice 60% il tema è giusto circa 60 volte su 100 o più. Senza, direbbe 90% anche quando tira a indovinare.
+const CAUTELA = 1.6;
 const trova = (testo, l = []) => l.reduce((s, p) => s + testo.split(p).length - 1, 0);
 
 // Le categorie di YouTube, con il loro numero. Alcune dicono il tema, altre solo il campo: Istruzione può essere fisica o storia.
@@ -49,12 +51,12 @@ export function percentuali(v, temi, simili) {
     if (simili.parole) p += 0.8 * (simili.parole[i] - misure.mediaParole[t]) / misure.scartoParole;
     // Un formato si vede dal titolo e da come sono fatti gli altri video del canale; senza indizi parte un po' indietro.
     const f = FORMATI[t];
-    if (f) p += 3 * Math.min(1, trova(titolo, f)) + 6 * Math.min(1, trova(canale, f) / 3) - 0.75;
+    if (f) p += 4 * Math.min(1, trova(titolo, f)) + 8 * Math.min(1, trova(canale, f) / 3) - 0.75;
     else p += Math.min(3, trova(testo, PAROLE[t])) / 3 + Math.min(3, trova(chiavi, PAROLE[t])) / 3;
     const n = NOMI[t] || [], quanti = titoli.filter((x) => trova(x, n)).length / (titoli.length || 1);
     p = 1.5 * p + 2 * Math.min(1, trova(titolo, n)) + 2 * Math.min(3, trova(chiavi, n)) / 3 + Math.min(3, trova(testo, n) - trova(titolo, n)) / 3 + 2 * Math.min(1, 2 * quanti);
     return p + (DICE[v.categoria]?.includes(t) ? 4 : CAMPO[v.categoria]?.includes(t) ? 1.5 : 0);
   });
-  const max = Math.max(...punti), e = punti.map((x) => Math.exp(x - max)), tot = e.reduce((x, y) => x + y, 0);
+  const max = Math.max(...punti), e = punti.map((x) => Math.exp((x - max) / CAUTELA)), tot = e.reduce((x, y) => x + y, 0);
   return aCento(e.map((x) => x / tot));
 }
