@@ -126,26 +126,23 @@ class Analisi {
       await Promise.all([chiede(), chiede(), chiede()]);
       if (!vale()) return;
       this.saputi = new Map(di);
-      // Poi il modello, un video per volta. Con un computer che può, due insieme.
+      // Poi il modello, un gruppo di video per volta.
       const fila = this.mancano(), tot = fila.length, titolo = (v) => sa.get(v.id)?.titolo || v.titolo, titoli = new Map(); let fatti = 0, detto = 0, salvato = 0;
       for (const v of [...this.aperti].reverse()) { const l = titoli.get(v.canale) || []; if (v.canale && l.length < 5 && titolo(v) && !l.includes(titolo(v))) titoli.set(v.canale, [...l, titolo(v)]); }
       dillo({ fase: 'scarica', tot, scarico: 0 });
-      let via; const primoAcceso = new Promise((si) => { via = si; });
-      const lavora = async () => {
-        const m = await accendi(sala.temi, (scarico) => dillo({ scarico })); if (!vale()) return m.spegni();
-        this.accesi.push(m); via(); dillo({ fase: 'conta' });
-        for (let v; vale() && (v = fila.shift());) {
+      const m = await accendi(sala.temi, tot, (scarico) => dillo({ scarico })); if (!vale()) return m.spegni();
+      this.accesi.push(m); dillo({ fase: 'conta' });
+      const fatto = (id, x) => { di.set(id, { ...di.get(id), ...x }); fatti++; if (Date.now() - detto > 400) { detto = Date.now(); dillo({ fatti }); } };
+      while (vale() && fila.length) {
+        const buoni = [];
+        for (const v of fila.splice(0, m.insieme)) {
           const x = sa.get(v.id);
-          if (titolo(v) || titoli.has(v.canale)) {
-            const r = await m.valuta({ id: v.id, titolo: titolo(v), descrizione: x?.descrizione, parole_chiave: x?.parole_chiave, categoria: x?.categoria, nome: x?.nome || this.dati.nomi[v.canale], titoli: titoli.get(v.canale) || [] });
-            di.set(v.id, { ...di.get(v.id), tema: primo(r.temi), temi: r.temi, impronta: r.impronta });
-          } else di.set(v.id, { ...di.get(v.id), tema: '' });   // non c'è più e Google non dice nemmeno il titolo
-          fatti++;
-          if (Date.now() - detto > 400) { detto = Date.now(); dillo({ fatti }); }
-          if (Date.now() - salvato > 15e3) { salvato = Date.now(); scrivi('cronologia:temi', { modello: MODELLO, di }); }   // chiudendo la Sala si riparte da qui
+          if (titolo(v) || titoli.has(v.canale)) buoni.push({ id: v.id, titolo: titolo(v), descrizione: x?.descrizione, parole_chiave: x?.parole_chiave, categoria: x?.categoria, nome: x?.nome || this.dati.nomi[v.canale], titoli: titoli.get(v.canale) || [] });
+          else fatto(v.id, { tema: '' });   // non c'è più e Google non dice nemmeno il titolo
         }
-      };
-      await Promise.all([lavora(), tot > 200 && navigator.hardwareConcurrency >= 6 && (navigator.deviceMemory ?? 8) >= 8 && primoAcceso.then(lavora)]);   // il secondo parte dopo, perché il modello si scarichi una volta sola; in due occupano circa 2 GB
+        await m.valuta(buoni, (r) => fatto(r.id, { tema: primo(r.temi), temi: r.temi, impronta: r.impronta }));
+        if (Date.now() - salvato > 15e3) { salvato = Date.now(); scrivi('cronologia:temi', { modello: MODELLO, di }); }   // chiudendo la Sala si riparte da qui
+      }
       if (!vale()) return;
       await this.#vicini(di, vale);
       if (!vale()) return;
