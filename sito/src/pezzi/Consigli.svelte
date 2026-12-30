@@ -25,7 +25,7 @@
     : !oggi.length ? 'Per oggi non c’è ancora nessun video adatto. Ne cerco altri ogni ora.' : 'Oggi ne vedi ' + oggi.length + (oggi.length > 1 ? ', da ' + (canali === 1 ? 'un canale solo' : canali + ' canali') : '') + '.' + (oggi.length < imp.consigli_al_giorno ? ' Altri adatti per ora non ce ne sono.' : ''));
 </script>
 <section aria-label="Consigli">
-  <div class="capo"><div><h2>Consigli</h2><p class="nota">{su ? 'Video nuovi, da canali che non segui, sui tuoi interessi. Li trovi in Home, in «Per te».' : 'In Home vedi solo i video dei canali che segui. Le tue scelte restano salvate.'}</p></div><Interruttore si={su} cambia={(si) => sala.consiglia({ consigli_accesi: si })} testo="Consigli" nascosto /></div>
+  <div class="capo"><div><h2>Consigli</h2><p class="nota">{su ? 'Video nuovi, da canali che non segui, sui tuoi interessi. Li trovi in Home, in «Da altri canali».' : 'In Home vedi solo i video dei canali che segui. Le tue scelte restano salvate.'}</p></div><Interruttore si={su} cambia={(si) => sala.consiglia({ consigli_accesi: si })} testo="Consigli" nascosto /></div>
   {#if su}
     <div class="due" transition:apre>
       <div>

@@ -42,7 +42,7 @@
   $effect(() => { tempo.suona = va && v ? { video: id, canale: v.canale } : null; });
   const comandi = tempo.player = { ferma: () => p?.pauseVideo?.(), riparti: () => p?.playVideo?.(), chiudi: () => { if (mini) chiudi(); } };
   // Finito il tempo il player si chiude; quando riapre, o con un Time Extra, riprende da dov'era.
-  $effect(() => { if (nonPuo && (p || modo === 'carica')) { manda(); chiudiPlayer(); partito = false; } });
+  $effect(() => { if (nonPuo && (p || modo === 'carica')) { saluta(); chiudiPlayer(); partito = false; } });
   // In piccolo, finito il tempo, il video se ne va: niente sipario in un angolo, e niente che riparta da solo ore dopo.
   $effect(() => { if (!mini || !nonPuo) return; if (modo !== 'finito' && !tempo.k.generale.chiusa) sala.avverti(motivo(c) + '. Il video si è fermato a ' + minuto(punto) + '.'); chiudi(); });
   const chiudi = () => { palco.id = ''; };
@@ -68,7 +68,7 @@
   let partito = $state(false), caduta = false;
   $effect(() => { if (pronta && dove && !partito && !nonPuo && tempo.giorno && modo !== 'finito') { partito = true; avvia(); } });
   $effect(() => { const f = () => { if (document.hidden) manda(); }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', manda); addEventListener('keydown', tasti);
-    return () => { chiuso = true; if (!va && palco.id === id && rotta.pagina !== 'video') palco.id = ''; manda(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; if (tempo.player === comandi) tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
+    return () => { chiuso = true; if (!va && palco.id === id && rotta.pagina !== 'video') palco.id = ''; saluta(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; if (tempo.player === comandi) tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
 
   function chiudiPlayer() { clearInterval(giro); clearTimeout(lento); p?.destroy?.(); p = null; va = corre = nero = false; if (modo === 'va' || modo === 'carica') modo = 'chiuso'; }
   let lento;
@@ -126,6 +126,8 @@
     try { if (await fai('segna', dati) === false && !chiuso) { p?.pauseVideo?.(); modo = 'altrove'; } }
     catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); else sala.inciampa(e); }
   }
+  // Se a fermarlo è il tempo finito si segna, così poi non sembra un video lasciato a metà.
+  const saluta = () => { const tempo = p && iniziato && scaduto && modo !== 'finito'; return manda().then(() => { if (tempo) sala.fermato(id); }); };
   function rotto(n) {
     va = corre = false;
     if (n === 100) { modo = 'rimosso'; sala.modifica(id, { stato: 'rimosso' }); sala.salva({ t: 'video', a: 'update', v: { stato: 'rimosso' }, dove: { id } }); }
@@ -190,7 +192,7 @@
           {#if dettagli?.descrizione}<details><summary>Descrizione</summary><div class="descr">{dettagli.descrizione}</div></details>{/if}
         </div>
         <aside>
-          {#if consiglio}<div class="fatto"><span>Perché qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}</strong></div>{/if}
+          {#if consiglio}<div class="fatto"><span>Perché qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}{#if consiglio.perche}<small class="motivo">{sala.motivo(consiglio.perche)}</small>{/if}</strong></div>{/if}
           <div class="fatto"><span>Dura</span><strong>{durata(v.durata)}</strong></div>
           <div class="fatto"><span>Uscito</span><strong>{quando(v.pubblicato)}</strong></div>
           {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{lingua(v.lingua)}</strong></div>{/if}
@@ -285,6 +287,7 @@
   .tema > i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: #3A1A2E; overflow: hidden; }
   .tema > i > i { display: block; height: 100%; background: var(--arancio); }
   small { font-size: 13px; color: #CDB2C4; }
+  .motivo { display: block; padding-top: 2px; font-weight: 400; font-size: 14px; }
   .azioni { gap: 0 20px; border-top: 1px solid #44202F; padding-top: 4px; }
   .azioni .link { color: #FFB08A; font-size: 15px; }
   @media (max-width: 760px) { .mini { right: 8px; bottom: 74px; width: min(400px, calc(100vw - 16px)); } }

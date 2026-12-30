@@ -1,7 +1,7 @@
 // Quello che c'è su YouTube e non è nella Sala. Costa due delle 100 ricerche al giorno, una per i canali e una per i video: parte solo con Invio o accendendo l'icona.
 import { sala } from './sala.svelte.js';
 import { fai, tipoDi, DETTI } from './rete.js';
-import { eCanale, piano } from './testi.js';
+import { eCanale, mettiInFila, piano } from './testi.js';
 
 class Fuori {
   acceso = $state(localStorage.getItem('sala:youtube') !== 'no');   // l'icona nella barra: resta com'è stata lasciata
@@ -23,7 +23,7 @@ class Fuori {
     const prima = this.prima = new Set([...sala.schede, ...sala.seguiti].map((x) => x.id));
     const [c, v] = await Promise.allSettled([link ? fai('trova_canale', { p_testo: q }).then((x) => x ? [x] : []) : fai('cerca_canali', { p_parole: q }), link ? [] : fai('cerca_video', { p_parole: q })]);
     if (giro !== this.#giro) return;
-    const canali = c.value || [], video = v.value || [], no = c.reason || v.reason;
+    const canali = mettiInFila(c.value || [], q), video = v.value || [], no = c.reason || v.reason;
     this.miei = new Set([...canali, ...video].map((x) => x.id).filter((id) => prima.has(id)));
     this.canali = canali.filter((x) => !prima.has(x.id)); this.video = video.filter((x) => !prima.has(x.id));
     if (no) this.errore = DETTI[tipoDi(no)] || 'Qualcosa non ha funzionato. Riprova.';

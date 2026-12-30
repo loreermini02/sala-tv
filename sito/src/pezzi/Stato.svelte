@@ -3,7 +3,7 @@
   import { minuto, quando } from '../lib/testi.js';
   let { v, lungo = false } = $props();
   const NOMI = { nuovo: ['Da vedere', 'cerchio'], visto: ['Visto', 'fatto'], archivio: ['In archivio', 'archivio'], rotto: ['Non si vede più', 'via'] };
-  let [testo, icona] = $derived(v.stato === 'iniziato' ? ['Riprendi da ' + minuto(v.vista.punto), 'parti'] : v.stato === 'visto' && lungo ? ['Visto ' + quando(v.vista.visto), 'fatto'] : NOMI[v.stato]);
+  let [testo, icona] = $derived(v.stato === 'iniziato' ? ['Riprendi da ' + minuto(v.vista.punto), 'parti'] : v.stato === 'visto' && lungo ? ['Visto ' + quando(v.vista.visto), 'fatto'] : v.stato === 'archivio' && v.meta ? ['Lasciato a ' + minuto(v.vista.punto), 'archivio'] : NOMI[v.stato]);
 </script>
 <span class={v.stato}><Icona nome={icona} lato={16} spesso={2.6} pieno={v.stato === 'iniziato'} />{testo}</span>
 <style>

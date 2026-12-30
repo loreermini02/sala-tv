@@ -3,7 +3,7 @@
   import Icona from './Icona.svelte';
   import VoceCanale from './VoceCanale.svelte';
   import { fai, tipoDi, DETTI } from '../lib/rete.js';
-  import { eCanale, videoDa } from '../lib/testi.js';
+  import { eCanale, mettiInFila, videoDa } from '../lib/testi.js';
   import { apre } from '../lib/moto.js';
   let { testo = $bindable('') } = $props();
   let trovati = $state.raw(null), errore = $state(''), cerco = $state(false), per = $state('');
@@ -16,7 +16,7 @@
     cerco = true;
     try {
       if (eCanale(q)) { const c = await fai('trova_canale', { p_testo: q }); trovati = c ? [c] : []; }
-      else trovati = await fai('cerca_canali', { p_parole: q });
+      else trovati = mettiInFila(await fai('cerca_canali', { p_parole: q }), q);
     } catch (x) { errore = DETTI[tipoDi(x)] || 'Qualcosa non ha funzionato. Riprova.'; }
     cerco = false;
   }

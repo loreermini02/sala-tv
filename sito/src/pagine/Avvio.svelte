@@ -101,7 +101,7 @@
       {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />{/if}
       <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
     {:else if sala.passo === 6}
-      <h1>Che cosa ti interessa?</h1><p>Decide quali video nuovi ti propone «Per te» in Home. Puoi cambiare idea quando vuoi, in Impostazioni.</p>
+      <h1>Che cosa ti interessa?</h1><p>Decide quali video nuovi trovi in Home, in «Da altri canali». Puoi cambiare idea quando vuoi, in Impostazioni.</p>
       <Interessi />
       <div class="piede fermo">{#if sala.accesi.length}<button class="tasto forte largo" onclick={() => vai(7)}>Continua con {conta(sala.accesi.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={() => vai(7)}>Lo faccio dopo</button>{/if}</div>
     {:else if importa}<Importa fatto={() => { importa = false; }} />

@@ -8,7 +8,7 @@
   // Quando manca, YouTube manda una figurina grigia larga 120.
   const si = (e) => { if (e.currentTarget.naturalWidth <= 120) no(); else arrivata = true; };
   let ferma = $derived(tempo.breve(v));   // "Dalle 21:00", quando la sua regola è chiusa e altre no
-  let perc = $derived(v.stato === 'iniziato' && v.durata ? Math.min(100, v.vista.punto / v.durata * 100) : 0);
+  let perc = $derived(v.meta && v.durata ? Math.min(100, v.vista.punto / v.durata * 100) : 0);
 </script>
 <span class="cop" style:background={v.tinta}>
   {#if rotta}<span class="nome">{v.nome}</span>
