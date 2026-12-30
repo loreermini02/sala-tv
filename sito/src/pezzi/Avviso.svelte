@@ -7,8 +7,8 @@
   import { avvisoDi, momenti } from '../lib/conti.js';
   import { hh, tanti } from '../lib/orari.js';
   import { sale } from '../lib/moto.js';
-  let a = $derived(avvisiDi(sala.imp)), adesso = $derived(tempo.k.adesso), nelVideo = $derived(rotta.pagina === 'video');
-  // Durante un video conta solo la sua regola. Nelle altre pagine quella che finisce prima; chiuso il suo avviso, tocca alla successiva.
+  let a = $derived(avvisiDi(sala.imp)), adesso = $derived(tempo.k.adesso), nelVideo = $derived(rotta.pagina === 'video' || !!tempo.video?.vivo);
+  // Durante un video, anche in piccolo, conta solo la sua regola. Nelle altre pagine quella che finisce prima; chiuso il suo avviso, tocca alla successiva.
   let conti = $derived(!tempo.giorno ? [] : nelVideo ? (tempo.video?.libero && !tempo.video.guasto ? [tempo.k.diVideo(tempo.video.canale, tempo.video.id)] : []) : tempo.k.righe.filter((x) => x.c && !x.c.chiusa).map((x) => x.c));
   let vicini = $derived(conti.map((c) => avvisoDi(c, a, adesso))), W = $derived(vicini.filter((w) => w.m !== null && tempo.chiusi[w.c.id] !== w.m).sort((x, y) => x.manca - y.manca)[0]);
   let ora = $state(null), sec = 5, fermato = false;   // l'avviso che si vede adesso

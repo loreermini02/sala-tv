@@ -3,7 +3,11 @@ const leggi = () => { const [pagina = 'home', id = '', da = ''] = location.hash.
 export const rotta = $state(leggi());
 export const vai = (dove) => { location.hash = '#/' + dove; };
 export const indietro = () => (passi > 0 ? history.back() : vai('home'));
+// Il video aperto. Uscendo dalla sua pagina resta, in piccolo, finché "vivo": lo dice il video stesso (in corso o in pausa, e col tempo per guardarlo).
+export const palco = $state({ id: '', da: '', vivo: false });
+function segui(n) { if (n.pagina === 'video') { palco.id = n.id; palco.da = n.da; } else if (rotta.pagina === 'video' && !palco.vivo) palco.id = ''; }
+segui(rotta);
 let passi = 0;
 export const altezze = new Map();   // dove si era in ogni pagina, per ritrovarla uguale tornando indietro
 export const chiave = () => rotta.pagina + '/' + rotta.id;
-addEventListener('hashchange', () => { passi++; Object.assign(rotta, leggi()); });
+addEventListener('hashchange', () => { passi++; const n = leggi(); segui(n); Object.assign(rotta, n); });

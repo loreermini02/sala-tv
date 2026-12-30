@@ -1,7 +1,7 @@
 <script>
   import { tick } from 'svelte';
   import { sala } from './lib/sala.svelte.js';
-  import { rotta, vai, altezze, chiave } from './lib/rotta.svelte.js';
+  import { rotta, vai, palco, altezze, chiave } from './lib/rotta.svelte.js';
   import { sale } from './lib/moto.js';
   import { aggiunte, pezzo } from './lib/aggiunte.svelte.js';
   import Icona from './pezzi/Icona.svelte';
@@ -38,6 +38,8 @@
   $effect(() => { const k = chiave(), a = altezze.get(k) || 0; if (corpo) tick().then(() => { corpo.scrollTop = a; }); return () => { if (corpo) altezze.set(k, rotta.pagina === 'video' || k.startsWith('home') || k.startsWith('canal') || k.startsWith('playlist') ? ultimo : 0); }; });
   let ultimo = 0;
   $effect(() => { const v = rotta.pagina === 'video' && sala.perId.get(rotta.id); document.title = v ? v.titolo + ' · Sala' : 'Sala'; });
+  // Il video sta sempre nello stesso posto della pagina, grande o piccolo: spostandolo il player ripartirebbe da capo.
+  let grande = $derived(rotta.pagina === 'video' && !sua), mini = $derived(!!palco.id && rotta.pagina !== 'video');
   let riga = $derived(sala.riga && RIGHE[sala.riga]);
 </script>
 
@@ -57,10 +59,12 @@
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
       {#if sala.altrove && !riga}<div class="riga" role="status"><span><strong>Questo computer è sull’ora di {sala.altrove.citta}.</strong> Le regole seguono ancora l’ora di {sala.altrove.la}.</span><button class="link" onclick={() => sala.cambiaFuso(sala.altrove.qui)}>Passa a {sala.altrove.citta} da domani</button><button class="link" onclick={() => sala.restaFuso()}>Resta così</button></div>{/if}
-      <main class={{ scuro: rotta.pagina === 'video' }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
+      <main class={{ scuro: rotta.pagina === 'video', conmini: mini }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
         {#if sala.fase === 'apre'}<div class="vuoti griglia" aria-label="La Sala si apre" role="status">{#each { length: 6 } as _, i (i)}<div><i></i><b></b></div>{/each}</div>
-        {:else if sua}{#key sua}<div class="pagina entra" {@attach pezzo(sua.mostra)}></div>{/key}
-        {:else if rotta.pagina === 'video'}{#key rotta.id}<Video id={rotta.id} da={rotta.da} />{/key}
+        {:else}
+        {#if grande || mini}{#key palco.id}<Video id={palco.id} da={palco.da} {mini} />{/key}{/if}
+        {#if sua}{#key sua}<div class="pagina entra" {@attach pezzo(sua.mostra)}></div>{/key}
+        {:else if grande}
         {:else if rotta.pagina === 'canali'}<Canali />
         {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}
         {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
@@ -68,6 +72,7 @@
         {:else if rotta.pagina === 'regole'}<Regole />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
+        {/if}
       </main>
       {#if sala.fase === 'dentro'}<FineTempo />{/if}
     </div>
@@ -75,7 +80,7 @@
   {#if sala.fase === 'dentro'}<Avviso />{#if sala.foglio}<Foglio />{/if}{/if}
 {/if}
 {#if sala.nota}
-  <div class="nota-giu" role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { const f = sala.nota.annulla; sala.nota = null; f(); }}>{sala.nota.nome}</button>{/if}</div>
+  <div class={['nota-giu', { conmini: mini }]} role="status" transition:sale><span>{sala.nota.testo}</span>{#if sala.nota.annulla}<button onclick={() => { const f = sala.nota.annulla; sala.nota = null; f(); }}>{sala.nota.nome}</button>{/if}</div>
 {/if}
 
 <style>
@@ -89,14 +94,17 @@
   .uscita { margin-top: 8px; border-top: 1px solid #6B2456; padding-top: 8px; }
   .resto { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #CDB2C4 transparent; }
+  main.conmini { padding-bottom: 300px; }
   .scuro { background: #160811; scrollbar-color: #5C3A4D transparent; }
   .riga { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; min-height: 48px; background: var(--avviso); padding: 4px 16px; }
   .riga .link { color: var(--testo); font-weight: 700; }
   .nota-giu { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; z-index: 9; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); min-height: 52px; border: 1px solid #8A5F7B; border-radius: 14px; background: var(--testo); color: #fff; padding: 4px 20px; font-weight: 600; }
+  .nota-giu.conmini { left: calc(50% - 212px); max-width: calc(100% - 456px); }
   .nota-giu button { min-height: 44px; padding: 0 4px 0 12px; color: #FFB08A; font-weight: 700; }
   .vuoti { padding: 86px var(--lato) 0; animation: respira 1.6s ease-in-out infinite; }
   .vuoti i { display: block; aspect-ratio: 16 / 9; border-radius: 12px; background: #EADDE6; }
   .vuoti b { display: block; width: 70%; height: 14px; margin-top: 12px; border-radius: 7px; background: #EADDE6; }
+  @media (max-width: 860px) { .nota-giu.conmini { left: 50%; top: 24px; bottom: auto; max-width: calc(100% - 32px); } }
   @media (max-width: 760px) {
     .sala { flex-direction: column-reverse; }
     nav { width: auto; flex-direction: row; justify-content: space-between; padding: 6px; overflow-x: auto; }
