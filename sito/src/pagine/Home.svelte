@@ -18,6 +18,7 @@
   import Domanda from '../pezzi/Domanda.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
   import Griglia from '../pezzi/Griglia.svelte';
+  import Promemoria from '../pezzi/Promemoria.svelte';
   import Fuori from '../pezzi/Fuori.svelte';
   import Scelta from '../pezzi/Scelta.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -90,6 +91,7 @@
   {#if lavoro}<div class="lavoro nota" role="status"><span class="punto"></span>{lavoro}</div>{/if}
 
   {#if !cercando && filtro === 'tutti'}
+    <Promemoria />
     {#if t || accanto}
       <div class={['alto', { due: t && accanto }]}>
         {#if t}

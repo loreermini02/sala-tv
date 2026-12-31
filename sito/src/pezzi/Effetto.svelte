@@ -4,30 +4,18 @@
   // Contano giorni, orari, limite e Time Extra. Il file di Google non dice i minuti guardati: per il limite si usa la durata del video.
   import { analisi } from '../lib/analisi.svelte.js';
   import { MESI3 } from '../lib/abitudini.js';
-  import { aperte, corto, dataTxt, extraDi, limiteDi, oltre, taglia, unisci } from '../lib/orari.js';
+  import { corto, dataTxt } from '../lib/orari.js';
+  import { aSettimana, detto, lasciati } from '../lib/proposte.js';
   import { vai } from '../lib/rotta.svelte.js';
   // carica: dove si va per il file. Da una regola si torna qui, con la bozza com'era.
   let { r, regole = [], carica = () => vai('analisi/nuova/regole') } = $props();
   analisi.apri();
   let durata = $derived(Math.min(MESI3, analisi.giorni)), periodo = $derived(durata < MESI3 - 7 ? 'In questo file' : 'Negli ultimi 3 mesi');
   let attivi = $derived([0, 1, 2, 3, 4, 5, 6].filter((i) => r.giorni[i].attivo));
-  let fasce = $derived(r.giorni.map((g, i) => { const ieri = r.giorni[(i + 6) % 7]; return unisci([...taglia(aperte(g)), ...(ieri.attivo ? oltre(aperte(ieri)) : [])]); }));
-  const presa = (v) => regole.some((o) => !o.generale && o.attiva && o.id !== r.id && o.canali.includes(v.canale) && o.giorni[v.giorno].attivo);
-  // Un video parte se quando comincia c'è ancora tempo. Quelli rimasti fuori possono entrare con i Time Extra di quel giorno.
-  function giornata(l) {
-    const g = r.giorni[l[0].giorno], tetto = limiteDi(g), x = extraDi(g); let usati = 0, minuti = 0, video = 0;
-    return [...l].sort((a, b) => a.minuto - b.minuto).map((v) => {
-      if (fasce[v.giorno].some((f) => v.minuto >= f[0] && v.minuto < f[1]) && usati < tetto) { usati += v.dura; return { ...v, resta: true }; }
-      if (x && video < x.video * x.volte && minuti < x.minuti * x.volte) { video++; minuti += v.dura; return { ...v, resta: true }; }
-      return { ...v, resta: false };
-    });
-  }
-  let miei = $derived([...Map.groupBy(analisi.recenti.filter((v) => r.giorni[v.giorno].attivo && (r.generale ? !presa(v) : r.canali.includes(v.canale))), (v) => v.fa).values()].flatMap(giornata));
+  let miei = $derived(lasciati(analisi.recenti, r, regole));
   let mappa = $derived.by(() => { const q = r.giorni.map(() => Array.from({ length: 24 }, () => [0, 0])); for (const v of miei) q[v.giorno][Math.floor(v.minuto / 60)][v.resta ? 0 : 1]++; return q; });
   let massimo = $derived(Math.max(1, ...mappa.flat().map(([a, b]) => a + b)));
-  // Sempre a settimana. Sotto un video si dice "meno di 1".
-  const media = (l) => l.length / (durata / 7), detto = (n) => n && n < .5 ? 'meno di 1' : String(Math.round(n));
-  let resta = $derived(miei.filter((v) => v.resta)), ora = $derived(media(miei)), dopo = $derived(media(resta)), fermati = $derived(resta.length < miei.length), meno = $derived(Math.round(ora) - Math.round(dopo));
+  let resta = $derived(miei.filter((v) => v.resta)), ora = $derived(aSettimana(miei, durata)), dopo = $derived(aSettimana(resta, durata)), fermati = $derived(resta.length < miei.length), meno = $derived(Math.round(ora) - Math.round(dopo));
 </script>
 {#if !analisi.letta}<div class="nota">Guardo la tua cronologia…</div>
 {:else if !analisi.c}

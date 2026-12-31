@@ -1,6 +1,8 @@
 <script>
   // Come avere la cronologia da Google e dove metterla. Nel primo avvio e nella pagina dell'analisi.
+  // Aprendo Takeout si segna che il file è chiesto: in Home resta un promemoria finché non arriva.
   import { analisi } from '../lib/analisi.svelte.js';
+  import { guida } from '../lib/guida.svelte.js';
   let { fatto } = $props();
   const GUAI = {
     html: ['La cronologia è in formato HTML', 'La Sala legge solo il JSON. Su Takeout apri «Più formati», poi alla voce Cronologia scegli JSON, e scarica di nuovo.'],
@@ -31,8 +33,8 @@
   }
 </script>
 <ol class={['passi', { sopra }]} ondragover={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sopra = true; } }} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sopra = false; }} ondrop={lasciato}>
-  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
-  <li><div><h3>Aspetta l’email</h3><div>Possono volerci pochi minuti o qualche ora. Intanto puoi andare avanti.</div></div></li>
+  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
+  <li><div><h3>Aspetta l’email</h3><div>Di solito arriva in giornata, a volte dopo qualche giorno. Intanto usa la Sala: te lo ricordo in Home. Poi hai circa 7 giorni per scaricarlo.</div></div></li>
   <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Vanno bene lo zip, la cartella già aperta o il file .json.</div>
     {#if guaio}<div class="errore" role="alert"><strong>{GUAI[guaio][0]}</strong><div>{GUAI[guaio][1]}</div></div>{/if}
     <div class="fila">

@@ -13,6 +13,7 @@
   import Impostazioni from './pagine/Impostazioni.svelte';
   import Regole from './pagine/Regole.svelte';
   import Interessi from './pagine/Interessi.svelte';
+  import Guida from './pagine/Guida.svelte';
   import Analisi from './pagine/Analisi.svelte';
   import Playlist from './pagine/Playlist.svelte';
   import Foglio from './pezzi/Foglio.svelte';
@@ -74,6 +75,7 @@
         {:else if rotta.pagina === 'regole'}<Regole />
         {:else if rotta.pagina === 'interessi'}<Interessi />
         {:else if rotta.pagina === 'analisi'}<Analisi />
+        {:else if rotta.pagina === 'guida'}{#key rotta.id}<Guida solo={rotta.id} />{/key}
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
         {/if}

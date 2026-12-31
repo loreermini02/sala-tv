@@ -180,19 +180,19 @@ class Analisi {
   }
 
   // ─── Salvare ───
-  salva() {
-    const scelte = [];
-    for (const [t, r] of Object.entries(this.ripiani)) {
+  // Nella guida un pezzo per volta: quello che non si salva resta da parte.
+  salva({ temi = true, canali = true } = {}) {
+    const scelte = [], nuovi = canali ? this.aggiunti.map((id) => this.canale(id)) : [], via = canali ? this.tolti : [];
+    if (temi) for (const [t, r] of Object.entries(this.ripiani)) {
       const i = this.riga.get(t), stato = this.spento(t) ? 'spento' : 'acceso';
       if (r === 'rimossi') { if (i?.stato !== 'rimosso' || this.mosse[t]) scelte.push({ tema: t, stato: 'rimosso', era: stato, peso: dentro(this.prima[t]) ? this.prima[t] : i?.peso || 'automatico' }); }
       else if (this.cambia(t)) scelte.push({ tema: t, stato, era: null, peso: r });
     }
-    const nuovi = this.aggiunti.map((id) => this.canale(id)), via = this.tolti;
-    this.dimentica();
+    if (temi) { this.mosse = {}; this.interruttori = {}; this.prima = {}; }
+    if (canali) this.spunte = {};
     sala.interessiInsieme(scelte);
     for (const id of via) sala.canale(id, { seguito: false });
     if (nuovi.length) sala.importa(nuovi);
-    return { interessi: scelte.some((s) => s.stato === 'acceso' || s.stato === 'spento'), canali: nuovi.length > 0 };
   }
 }
 export const analisi = new Analisi();

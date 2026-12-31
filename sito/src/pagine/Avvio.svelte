@@ -15,22 +15,24 @@
   import Importa from '../pezzi/Importa.svelte';
   import Importo from '../pezzi/Importo.svelte';
   import Settimana from '../pezzi/Settimana.svelte';
-  import Analisi from './Analisi.svelte';
+  import Guida from './Guida.svelte';
+  import { guida } from '../lib/guida.svelte.js';
   import { analisi } from '../lib/analisi.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { GIORNI, daSalvare, dataTxt } from '../lib/orari.js';
   import { tipoDi } from '../lib/rete.js';
   const PASSI = 8, SITO = location.origin + location.pathname;
-  // Dalla cronologia (passo 5) si possono già scegliere interessi e canali: quei passi si saltano.
-  let guarda = $state(false), fatti = $state.raw([]);
-  const SCELTI = { 7: 'gli interessi', 8: 'i canali' };
+  // Il file di Google arriva dopo minuti, ore o giorni: al passo 5 si chiede e si va avanti, poi ci pensa la Home.
+  // Chi ce l'ha già fa subito la guida, e quello che sceglie lì non si chiede di nuovo.
+  let guarda = $state(false), ho = $state(false), fatti = $state.raw([]);
+  const SCELTI = { 6: 'gli orari', 7: 'gli interessi', 8: 'i canali' }, PASSO = { orari: 6, interessi: 7, canali: 8 };
   const avanti = () => { let n = sala.passo + 1; while (fatti.includes(n)) n++; vai(n); }, dietro = () => { let n = sala.passo - 1; while (fatti.includes(n)) n--; vai(n); };
-  function scelte(s) { guarda = false; if (!s) return vai(5); fatti = [...new Set([...fatti, ...(s.interessi ? [7] : []), ...(s.canali ? [8] : [])])]; vai(6); }
+  function scelte(l) { guarda = false; if (!l) return vai(5); fatti = l.map((p) => PASSO[p]); sala.passo = 5; avanti(); }
   $effect(() => { if (sala.passo >= 5) analisi.apri(); });
   let importa = $state(false), gia = $state(false), inviata = $state(false), errore = $state(''), provo = $state(false), cima = $state();
   let url = $state(sala.conf?.url || ''), chiave = $state(sala.conf?.chiave || '');
-  const vai = (n) => { sala.passo = n; errore = ''; inviata = importa = false; };
-  $effect(() => { sala.passo; gia; inviata; importa; guarda; cima?.scrollTo(0, 0); });
+  const vai = (n) => { sala.passo = n; errore = ''; inviata = importa = ho = false; };
+  $effect(() => { sala.passo; gia; inviata; importa; guarda; ho; cima?.scrollTo(0, 0); });
 
   async function controlla(e) {
     e.preventDefault(); errore = '';
@@ -69,15 +71,15 @@
     <div><label class="etichetta" for="chiave">Chiave pubblica</label><input id="chiave" class="campo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={chiave} placeholder="sb_publishable_…"></div>
   </div>
 {/snippet}
-{#if guarda}<div class="avvio intera"><Analisi fine={scelte} /></div>
+{#if guarda}<div class="avvio intera"><Guida fine={scelte} /></div>
 {:else}
 <div class="avvio" bind:this={cima}>
   <div class="testa"><div class="velo"><div class="colonna">
     {#if sala.passo === 1 && !gia}<div class="marchio">Sala</div>{/if}
-    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && sala.passo !== 5)}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else if (importa) importa = false; else dietro(); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : sala.passo > PASSI ? 'Fatto' : 'Passo ' + sala.passo + ' di ' + PASSI + (sala.passo === 5 ? ', facoltativo' : '')}</span></div>
+    <div class="dove">{#if gia || (sala.passo > 1 && sala.passo !== 4 && (sala.passo !== 5 || ho))}<button class="tondo" aria-label="Indietro" onclick={() => { if (gia) { gia = false; errore = ''; } else if (inviata) inviata = false; else if (importa) importa = false; else if (ho) ho = false; else dietro(); }}><Icona nome="sinistra" lato={20} /></button>{/if}<span aria-live="polite">{gia ? 'Ho già una Sala' : sala.passo > PASSI ? 'Fatto' : 'Passo ' + sala.passo + ' di ' + PASSI + (sala.passo === 5 ? ', facoltativo' : '')}</span></div>
     {#if !gia}<div class="tacche" aria-hidden="true">{#each { length: PASSI } as _, i (i)}<span class={{ si: i < sala.passo }}></span>{/each}</div>{/if}
   </div></div></div>
-  {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0) + (importa ? 40 : 0)}
+  {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0) + (importa ? 40 : 0) + (ho ? 80 : 0)}
   <div class="colonna corpo entra">
     {#if gia}
       <h1>Ritrova la tua Sala</h1><p>Canali, interessi e video visti sono già nel tuo Supabase. Bastano i dati che hai usato la prima volta.</p>
@@ -109,16 +111,24 @@
         <li><div><h3>Crea la chiave</h3><div>In Credenziali crea una chiave API e limitala a YouTube Data API v3. Poi incollala qui.</div><div class="campi"><ChiaveYouTube largo testo="Controlla e continua" fatto={() => vai(5)} /></div></div></li>
       </ol>
     {:else if sala.passo === 5}
-      <h1>Parti da quello che guardi già?</h1><p>Se usi già YouTube, la tua cronologia ti aiuta a scegliere orari, interessi e canali. Se preferisci, li scegli da zero nei prossimi passi.</p>
-      {#if analisi.c}<div class="riquadro offri"><strong>La tua cronologia è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guarda = true; }}>Riapri l’analisi</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
-      {:else}<CaricaCronologia fatto={() => { guarda = true; }} /><div class="piede"><button class="tasto largo" onclick={avanti}>Continua senza</button><div class="nota">Se il file arriva dopo, lo carichi da Regole o da Interessi.</div></div>{/if}
+      {#if analisi.c}<h1>Parti da quello che guardi già</h1><p>Dalla tua cronologia ti propongo orari, interessi e canali. Poi scegli tu.</p>
+        <div class="riquadro offri"><strong>La tua cronologia è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guida.comincia(); guarda = true; }}>Vedi le proposte</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
+      {:else if ho}<h1>Carica il file di Google</h1><p>Lo leggo qui, sul tuo computer, e ti propongo orari, interessi e canali.</p>
+        <CaricaCronologia fatto={() => { ho = false; guida.comincia(); guarda = true; }} />
+      {:else}<h1>Parti da quello che guardi già?</h1><p>Con la tua cronologia di YouTube ti propongo orari, interessi e canali su misura. Google ci mette un po’ a prepararla: chiedila adesso, e intanto vai avanti.</p>
+        <ol class="passi">
+          <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
+          <li><div><h3>Vai avanti senza aspettare</h3><div>Di solito il file arriva in giornata. Nei prossimi passi scegli a mano da dove partire.</div></div></li>
+          <li><div><h3>Caricalo quando arriva</h3><div>Te lo ricordo io in Home. Da lì vedi le proposte e correggi quello che vuoi.</div></div></li>
+        </ol>
+        <div class="piede"><button class="tasto forte largo" onclick={() => { guida.chiedi(); avanti(); }}>Ho chiesto il file, continua</button><button class="tasto vuoto largo" onclick={() => { ho = true; }}>Ho già il file</button><button class="link" onclick={() => { guida.lascia(); avanti(); }}>Continua senza</button></div>{/if}
     {:else if sala.passo === 6}
-      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. Li cambi quando vuoi, in Regole.</p>
+      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. {guida.chiesto ? 'Per ora basta un’idea: quando arriva il file ti propongo orari dalla tua routine.' : 'Li cambi quando vuoi, in Regole.'}</p>
       {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />
         <div class="effetto"><strong>Quanto guarderesti</strong><Effetto r={{ ...generale, giorni: settimana }} carica={() => vai(5)} /></div>{/if}
       <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
     {:else if sala.passo === 7}
-      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. Puoi cambiare idea quando vuoi, in Interessi.</p>
+      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. {guida.chiesto ? 'Bastano due o tre temi: con il file ti propongo gli altri.' : 'Puoi cambiare idea quando vuoi, in Interessi.'}</p>
       <ListaTemi />
       <div class="piede fermo">{#if sala.miei.length}<button class="tasto forte largo" onclick={avanti}>Continua con {conta(sala.miei.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={avanti}>Lo faccio dopo</button>{/if}</div>
     {:else if sala.passo > PASSI}

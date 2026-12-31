@@ -5,6 +5,7 @@ import { impara, scegli, inTema, daProporre, daCambiare, parti, FINESTRA } from 
 import { MODELLO } from './modello.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
 import { chiEntra } from './ingresso.js';
+import { uso } from './uso.js';
 import { tempo } from './tempo.svelte.js';
 import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
@@ -77,6 +78,7 @@ class Sala {
   segnali = $derived([
     ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => segnale(v, this.visioni[v.id], giorni)),
     ...this.rifiuti.map((r) => ({ ...r.dati, id: r.video, forza: -1, giorni: giorni(r.proposto) }))]);
+  uso = $derived((tempo.giorno, uso(this.video, this.visioni, Date.now())));   // quanto si guarda ogni tema qui, negli ultimi 30 giorni
   forze = $derived(impara(this.accesi, this.segnali));   // quanto pesa adesso ogni interesse
   forzeMie = $derived(impara(this.miei, this.segnali));
   parti = $derived(parti(this.forze));

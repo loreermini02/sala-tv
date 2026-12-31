@@ -1,5 +1,6 @@
 <script>
   // A tempo finito: una schermata a tutta pagina. "Sfoglia" la toglie finché non finisce un altro pezzo di tempo. Regole e Impostazioni restano aperte.
+  import { guida } from '../lib/guida.svelte.js';
   import { sala } from '../lib/sala.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
@@ -12,7 +13,7 @@
   import Extra from './Extra.svelte';
   let k = $derived(tempo.k), g = $derived(k.generale), adesso = $derived(k.adesso);
   // Un video che si può ancora guardare, grande o piccolo, viene prima: la schermata aspetta che finisca.
-  let su = $derived(g.chiusa && !!tempo.giorno && tempo.sfoglia !== tempo.fine && !['regole', 'interessi', 'impostazioni'].includes(rotta.pagina) && !(tempo.video ? tempo.video.libero : rotta.pagina === 'video') && (g.fasce.length > 0 || !k.altreAperte));
+  let su = $derived(g.chiusa && !!tempo.giorno && tempo.sfoglia !== tempo.fine && !['regole', 'interessi', 'guida', 'analisi', 'impostazioni'].includes(rotta.pagina) && !(tempo.video ? tempo.video.libero : rotta.pagina === 'video') && (g.fasce.length > 0 || !k.altreAperte));
   let perche = $derived(g.ex.usati > 0 && !g.ex.attivo ? 'Il Time Extra' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finito' : g.giorno.pausa && !g.nome ? 'Oggi la Sala è in pausa' : g.fuori && g.fasce.some((f) => f[1] <= adesso) ? 'La fascia' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finita' : motivo(g));
   let u = $derived(su ? sala.riprendi[0] : null), altre = $derived(su ? k.righe.filter((x) => !x.r.generale && x.c).map(({ r, c }) => ({ r, t: rigaTempo(c, adesso, c.chiusa ? k.riapreRegola(r, c) : null) })) : []);
   const via = () => { tempo.sfoglia = tempo.fine; if (rotta.pagina === 'video') vai('home'); };
@@ -29,6 +30,7 @@
       <Extra c={g} />
       {#if altre.length}<div class="altre"><div role="group" aria-label="Le altre regole">{#each altre as { r, t } (r.id)}<div class="riga"><i style:background={colore(r)}></i><strong>{k.nome(r)}</strong><span class="chiaro">{[t.sx, t.dx].filter(Boolean).join(', ')}</span></div>{/each}</div>{#if k.altreAperte}<button class="tasto bordo" onclick={aperti}>Vedi i video</button>{/if}</div>{/if}
       <div><button class="link" onclick={via}>Sfoglia la Sala</button><div class="chiaro piccolo">{k.altreAperte ? 'Puoi mettere ordine. Partono solo i video delle regole aperte.' : 'Puoi mettere ordine, ma i video non partono.'}</div></div>
+      {#if guida.promemoria}<div class="chiaro">{guida.promemoria.titolo} <button class="link" onclick={() => vai(guida.promemoria.dove)}>{guida.promemoria.si}</button></div>{/if}
     </div>
   </div>
 {/if}
