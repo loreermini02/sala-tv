@@ -5,6 +5,7 @@ import { impara, scegli, inTema, daProporre, parti } from './scelta.js';
 import { MODELLO } from './modello.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
 import { GRUPPI } from './colori.js';
+import { posto } from './gruppi.js';
 import { chiEntra } from './ingresso.js';
 import { ATTESA, DA, fuoriPosto, uso } from './uso.js';
 import { tempo } from './tempo.svelte.js';
@@ -319,6 +320,18 @@ class Sala {
     this.avverti('Non segui più ' + c.nome + '.', () => this.canale(c.id, { seguito: true }));
   }
   filtro(f) { this.filtri = this.filtri.some((x) => x.id === f.id) ? this.filtri.map((x) => x.id === f.id ? f : x) : [...this.filtri, f]; return this.salva({ t: 'filtri', a: 'upsert', su: 'id', v: f }); }
+  // Una regola di ingresso in più, in un gruppo che c'è già o, senza gruppo, da sola in uno nuovo.
+  altraRegola(canale, gruppo) {
+    const sue = this.filtri.filter((f) => (f.canale || null) === canale), { tra, ...d } = posto(sue, gruppo);
+    if (sue.some((f) => (f.tra || 'o') !== tra)) this.unisci(canale, { tra });
+    return this.filtro({ id: crypto.randomUUID(), canale, campo: 'titolo', verso: 'si', valore: '', ...d, tra });
+  }
+  // Come si uniscono le regole di un gruppo ({ lega }) o i gruppi fra loro ({ tra }): "e", valgono tutte, oppure "o", ne basta una.
+  unisci(canale, d, gruppo) {
+    const v = this.filtri.filter((f) => (f.canale || null) === canale && (!gruppo || (f.gruppo || 1) === gruppo)).map((f) => ({ ...f, ...d })), per = new Map(v.map((f) => [f.id, f]));
+    this.filtri = this.filtri.map((f) => per.get(f.id) || f);
+    return this.salva({ t: 'filtri', a: 'upsert', su: 'id', v });
+  }
   togliFiltro(id) { this.filtri = this.filtri.filter((x) => x.id !== id); return this.salva({ t: 'filtri', a: 'delete', dove: { id } }); }
 
   // ─── Playlist ───

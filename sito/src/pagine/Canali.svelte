@@ -2,6 +2,7 @@
   import { sala } from '../lib/sala.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
   import { piano, conta, elenco, minuscola, LINGUE } from '../lib/testi.js';
+  import { aParole } from '../lib/gruppi.js';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -17,7 +18,7 @@
   const detta = (r) => r.campo === 'titolo' ? (r.valore ? 'titolo ' + (r.verso === 'si' ? 'con ' : 'senza ') + r.valore.split(',').map((x) => x.trim()).filter(Boolean).join(' o ') : '') : r.campo === 'durata' ? (r.verso === 'piu' ? 'più di ' : 'meno di ') + r.valore + ' min'
     : r.campo === 'interesse' ? (r.valore ? (r.verso === 'si' ? 'solo su ' : 'niente su ') + elenco(r.valore.split(',').map((t) => minuscola(sala.temaDi.get(t)?.nome || t))) : '')
     : r.campo === 'lingua' ? (r.verso === 'si' ? 'solo in ' : 'non in ') + (LINGUE[r.valore] || r.valore) : (r.verso === 'si' ? 'solo ' : 'niente ') + PLURALE[r.valore];
-  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', ...sala.filtri.filter((f) => (f.canale || null) === id).map(detta)].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
+  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', aParole(sala.filtri.filter((f) => (f.canale || null) === id), detta)].filter(Boolean).join(', ').replace(/^\(?./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
 </script>
 {#if rotta.id === 'importa'}<div class="pagina entra"><a class="torna" href="#/canali"><Icona nome="sinistra" lato={18} />Canali</a><Importa fatto={() => vai('canali')} /></div>
 {:else}<div class="pagina entra">
