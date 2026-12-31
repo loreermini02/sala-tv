@@ -1,9 +1,10 @@
 <script>
-  // Come avere la cronologia da Google e dove metterla. Nel primo avvio e nella pagina dell'analisi.
+  // Come avere il file da Google e dove metterlo. Nel primo avvio, nella pagina dell'analisi e in Canali.
+  // iscrizioni: dove servono solo i canali va bene anche un file senza cronologia, e qui arriva l'elenco.
   // Aprendo Takeout si segna che il file è chiesto: in Home resta un promemoria finché non arriva.
   import { analisi } from '../lib/analisi.svelte.js';
   import { guida } from '../lib/guida.svelte.js';
-  let { fatto } = $props();
+  let { fatto, iscrizioni } = $props();
   const GUAI = {
     html: ['La cronologia è in formato HTML', 'La Sala legge solo il JSON. Su Takeout apri «Più formati», poi alla voce Cronologia scegli JSON, e scarica di nuovo.'],
     senza: ['Qui dentro la cronologia non c’è', 'Su Takeout, tra i dati di YouTube, spunta anche la cronologia. Se vuoi solo i canali a cui sei iscritto, li importi da Canali.'],
@@ -16,7 +17,10 @@
     if (!file.length || leggo) return;
     guaio = ''; leggo = true;
     try { await analisi.carica([...file]); leggo = false; fatto(); }
-    catch (e) { leggo = false; guaio = GUAI[e?.guaio] ? e.guaio : 'rotto'; if (!e?.guaio) console.warn('Cronologia:', e); }
+    catch (e) {
+      const l = iscrizioni && e?.guaio ? await (await import('../lib/takeout.js')).soloIscrizioni([...file]).catch(() => []) : []; leggo = false;
+      if (l.length) return iscrizioni(l);
+      guaio = GUAI[e?.guaio] ? e.guaio : 'rotto'; if (!e?.guaio) console.warn('Cronologia:', e); }
   }
   const scelto = (e) => { const l = [...e.target.files]; e.target.value = ''; leggi(l); };
   // Anche trascinando qui il file, o la cartella già aperta.
@@ -33,12 +37,12 @@
   }
 </script>
 <ol class={['passi', { sopra }]} ondragover={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sopra = true; } }} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sopra = false; }} ondrop={lasciato}>
-  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
-  <li><div><h3>Aspetta l’email</h3><div>Di solito arriva in giornata, a volte dopo qualche giorno. Intanto usa la Sala: te lo ricordo in Home. Poi hai circa 7 giorni per scaricarlo.</div></div></li>
-  <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Vanno bene lo zip, la cartella già aperta o il file .json.</div>
+  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.{iscrizioni ? ' Se ti servono solo i canali a cui sei iscritto, bastano le iscrizioni.' : ''}</div></div></li>
+  <li><div><h3>Aspetta l’email</h3><div>Di solito arriva in giornata, a volte dopo qualche giorno.{iscrizioni ? ' Con le sole iscrizioni bastano pochi minuti.' : ''} Intanto usa la Sala: te lo ricordo in Home. Poi hai circa 7 giorni per scaricarlo.</div></div></li>
+  <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Vanno bene lo zip, la cartella già aperta o il file {iscrizioni ? '.json o .csv' : '.json'}.</div>
     {#if guaio}<div class="errore" role="alert"><strong>{GUAI[guaio][0]}</strong><div>{GUAI[guaio][1]}</div></div>{/if}
     <div class="fila">
-      <label class={['tasto forte file', { leggo }]}>{leggo ? 'Leggo il file…' : guaio ? 'Scegli un altro file' : 'Scegli il file'}<input type="file" multiple accept=".zip,.json,application/zip,application/json" disabled={leggo} onchange={scelto} class="solo-voce"></label>
+      <label class={['tasto forte file', { leggo }]}>{leggo ? 'Leggo il file…' : guaio ? 'Scegli un altro file' : 'Scegli il file'}<input type="file" multiple accept=".zip,.json,.csv,application/zip,application/json,text/csv" disabled={leggo} onchange={scelto} class="solo-voce"></label>
       {#if !leggo}<label class="link file">Scegli la cartella<input type="file" webkitdirectory onchange={scelto} class="solo-voce"></label>{/if}
     </div></div></li>
 </ol>

@@ -1,5 +1,5 @@
 <script>
-  // L'unico posto dove si decidono gli interessi. Con la cronologia di YouTube si vede anche quanto si guarda di ogni tema e quali canali tornano.
+  // L'unico posto dove si decidono gli interessi. Con la cronologia di YouTube si vede anche quanto si guarda di ogni tema. I canali stanno in Canali.
   import { analisi } from '../lib/analisi.svelte.js';
   import { sala } from '../lib/sala.svelte.js';
   import { ore } from '../lib/orari.js';
@@ -21,7 +21,7 @@
       {#if analisi.c}<div><dt>Prima, su YouTube</dt><dd><Caricata breve nuova={carica} detto="{conta(analisi.nel.length, 'video aperto', 'video aperti')}, dal file del" /></dd><Periodo /></div>{/if}
     </dl>
     <Temi />
-    {#if !analisi.c}<div class="riquadro invito"><div><strong>Vuoi partire da quello che guardi?</strong><p>Con la tua cronologia di YouTube qui vedi quanto guardi di ogni tema e quali canali tornano più spesso.</p></div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>{/if}
+    {#if !analisi.c}<div class="riquadro invito"><div><strong>Vuoi partire da quello che guardi?</strong><p>Con la tua cronologia di YouTube qui vedi quanto guardi di ogni tema, e in Canali quali canali tornano più spesso.</p></div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>{/if}
   </div>
 {/if}
 <style>

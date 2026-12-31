@@ -1,5 +1,5 @@
 <script>
-  // Quando si guarda YouTube, dal file di Google. Ci si arriva da Regole; di che cosa e quali canali sta in Interessi.
+  // Quando si guarda YouTube, dal file di Google. Ci si arriva da Regole; di che cosa sta in Interessi, quali canali in Canali.
   // Da qui si carica anche il file: la prima volta, poi, parte la guida.
   import { untrack } from 'svelte';
   import { analisi } from '../lib/analisi.svelte.js';
@@ -25,11 +25,11 @@
   });
   const quando = $derived(analisi.dati ? dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) : '');
 
-  // gia: ce n'era un'altra. Da una regola o da Interessi si torna lì.
+  // gia: ce n'era un'altra. Da una regola, da Interessi o da Canali si torna lì.
   let gia = false;
   $effect(() => { if (nuova && analisi.letta) gia = untrack(() => !!analisi.c); });
   function caricata() {
-    if (rotta.da === 'regole') return indietro();
+    if (rotta.da === 'regole' || rotta.da === 'canali') return indietro();
     if (!gia) { guida.comincia(); return vai('guida'); }
     sala.avverti('Analisi aggiornata.');
     if (rotta.da === 'interessi') return indietro();
@@ -41,7 +41,7 @@
   <div class="pagina entra"><div class="stretta">
     <button class="link torna" onclick={() => { if (nuova && !rotta.id) nuova = false; else indietro(); }}><Icona nome="sinistra" lato={16} spesso={2.4} />Indietro</button>
     <h1>{analisi.c ? 'Carica una nuova analisi' : 'Parti da quello che guardi'}</h1><p class="sotto">{analisi.c ? 'Prende il posto di quella del ' + quando + '. Regole, interessi e canali che hai scelto restano come sono.' : 'Dal file della tua cronologia ti propongo orari, interessi e canali. Poi scegli tu.'}</p>
-    <CaricaCronologia fatto={caricata} />
+    <CaricaCronologia fatto={caricata} iscrizioni={rotta.da === 'canali' ? (l) => { analisi.iscrivi(l); caricata(); } : undefined} />
   </div></div>
 {:else}
   <div class="pagina entra">
@@ -54,7 +54,7 @@
       <div class="carta"><Mappa q={mappa(analisi.nel)} /><dl>{#each dati as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl></div>
       <p class="nota">{poco(analisi.video) ? 'Nel file ci sono solo ' + conta(analisi.video.length) + ' in ' + conta(analisi.giorni, 'giorno', 'giorni') + ': per ora l’analisi dice poco. ' : ''}{fuori.length ? 'Lasciati fuori ' + elenco(fuori) + '.' : ''}</p></section>
 
-    <div class="riquadro altrove"><div><strong>Di cosa parlano i video, e quali canali tornano</strong><p>Li trovi in Interessi, dove scegli anche quanto conta ogni tema.</p></div><button class="tasto bianco" onclick={() => vai('interessi')}>Vai a Interessi</button></div>
+    <div class="riquadro altrove"><div><strong>Di cosa parlano i video, e quali canali tornano</strong><p>I temi sono in Interessi, i canali in Canali.</p></div><span class="fila"><button class="tasto bianco" onclick={() => vai('interessi')}>Vai a Interessi</button><button class="tasto bianco" onclick={() => vai('canali/youtube')}>Vai a Canali</button></span></div>
   </div>
 {/if}
 <style>

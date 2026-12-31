@@ -9,10 +9,11 @@
   import Logo from '../pezzi/Logo.svelte';
   import Interruttore from '../pezzi/Interruttore.svelte';
   import CercaCanale from '../pezzi/CercaCanale.svelte';
-  import Importa from '../pezzi/Importa.svelte';
+  import DaYouTube from '../pezzi/DaYouTube.svelte';
   import Importo from '../pezzi/Importo.svelte';
+  import Scelta from '../pezzi/Scelta.svelte';
   import Regole from '../pezzi/Regole.svelte';
-  let testo = $state(''), aperto = $state(rotta.id || null);
+  let testo = $state(''), aperto = $state(rotta.id || null), su = $derived(rotta.id === 'youtube' || rotta.id === 'importa');
   let miei = $derived(sala.seguiti.filter((c) => piano(c.nome).includes(piano(testo.trim()))));
   let quanti = $derived(Object.groupBy(sala.schede, (v) => v.canale));
   const PLURALE = { short: 'Short', diretta: 'dirette', video: 'video normali' }, OGNI = { giorno: 'al giorno', settimana: 'a settimana', mese: 'al mese' };
@@ -24,18 +25,19 @@
   let generali = $state();
   async function apriGenerali() { aperto = 'tutti'; await tick(); generali?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 </script>
-{#if rotta.id === 'importa'}<div class="pagina entra"><a class="torna" href="#/canali"><Icona nome="sinistra" lato={18} />Canali</a><Importa fatto={() => vai('canali')} /></div>
-{:else}<div class="pagina entra">
-  <div class="capo"><h1>Canali</h1><a class="tasto" href="#/canali/importa">Importa da YouTube</a></div>
-  <p>Qui ci sono i canali che segui. Decidi tu quali loro video entrano nella Sala.</p>
+<div class={['pagina entra', { larga: su }]}>
+  <div class="capo"><h1>Canali</h1></div>
+  <p>I canali che segui, e quelli di YouTube che puoi portare qui.</p>
   <Importo />
   <CercaCanale bind:testo />
-  {#if sala.seguiti.length}
+  {#if !testo.trim()}<div class="dove"><Scelta nome="Quali canali" opzioni={[['', 'Nella Sala' + (sala.seguiti.length ? ' (' + sala.seguiti.length + ')' : '')], ['youtube', 'Su YouTube']]} ora={su ? 'youtube' : ''} scegli={(k) => vai('canali' + (k && '/' + k))} /></div>{/if}
+  {#if su && !testo.trim()}<DaYouTube fatto={() => vai('canali')} />
+  {:else if sala.seguiti.length}
     {#if testo.trim() && miei.length}<h2>Li segui già</h2>{/if}
     {#if !testo.trim()}{@render voce(null, null)}<h2>I tuoi canali</h2>{/if}
     {#each miei as c (c.id)}{@render voce(c.id, c)}{/each}
-  {:else if !testo}<p class="nota">Non segui ancora nessun canale. Cercane uno qui sopra: entrano subito i suoi ultimi 5 video, poi i prossimi.</p>{/if}
-</div>{/if}
+  {:else if !testo}<p class="nota">Non segui ancora nessun canale. Cercane uno qui sopra, o <a href="#/canali/youtube">portali da YouTube</a>: entrano subito gli ultimi 5 video, poi i prossimi.</p>{/if}
+</div>
 {#snippet voce(id, c)}
   <div class={['voce', { spento: c && !c.attivo, generali: !c }]} {@attach (e) => { if (!c) generali = e; }}>
     <div class="riga">
@@ -51,9 +53,10 @@
 {/snippet}
 <style>
   .pagina { max-width: 824px; }
+  .larga { max-width: none; }
+  .larga :global(form) { max-width: 760px; }
+  .dove { margin-bottom: 20px; }
   .capo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-  .capo .tasto { color: inherit; text-decoration: none; }
-  .torna { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -16px 0 6px; text-decoration: none; }
   p { padding: 8px 0 20px; color: var(--tenue); }
   h2 { font-size: 20px; padding-bottom: 10px; }
   .voce { border-top: 1px solid var(--riga); padding: 6px 0; }

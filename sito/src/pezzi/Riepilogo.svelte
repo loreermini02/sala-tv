@@ -9,7 +9,7 @@
   let nuovi = $derived(analisi.cambiati.filter((t) => !analisi.inSala(t))), suoi = $derived(analisi.cambiati.filter((t) => analisi.inSala(t)));
   let via = $derived(suoi.filter((t) => analisi.ripiani[t] === 'rimossi')), cambiano = $derived(suoi.filter((t) => analisi.ripiani[t] !== 'rimossi'));
   const come = (t) => { const i = analisi.riga.get(t), r = analisi.ripiani[t], no = analisi.spento(t); return [r !== i.peso && 'da ' + PESI[i.peso] + ' a ' + PESI[r], no !== (i.stato === 'spento') && (no ? 'Suggeriti spenti' : 'Suggeriti accesi')].filter(Boolean).join(', '); };
-  function togli(t) { analisi.sposta(t, 'rimossi'); if (!analisi.cambiati.length && !analisi.aggiunti.length && !analisi.tolti.length) el.close(); }
+  function togli(t) { analisi.sposta(t, 'rimossi'); if (!analisi.cambiati.length) el.close(); }
 </script>
 {#snippet elenco(titolo, righe)}{#if righe.length}<h3>{titolo}</h3><ul>{#each righe as r (r)}<li>{r}</li>{/each}</ul>{/if}{/snippet}
 <dialog bind:this={el} aria-labelledby="titolo-riepilogo" onclose={chiudi} onclick={(e) => { if (e.target === el) el.close(); }}>
@@ -18,8 +18,6 @@
     {#if nuovi.length}<h3>{piena ? 'Interessi nuovi' : 'Interessi'}</h3><ul class="nuovi">{#each nuovi as t (t)}<li><span>{nome(t)}: {PESI[analisi.ripiani[t]]}{analisi.spento(t) ? ', Suggeriti spenti' : ''}</span><button aria-label="Rimuovi {nome(t)}" title="Rimuovi" onclick={() => togli(t)}>×</button></li>{/each}</ul>{/if}
     {@render elenco('Interessi che cambiano', cambiano.map((t) => nome(t) + ': ' + come(t)))}
     {@render elenco('Interessi che rimuovi', via.map(nome))}
-    {@render elenco('Canali da seguire', analisi.aggiunti.map((id) => analisi.nome(id)))}
-    {@render elenco('Canali che non segui più', analisi.tolti.map((id) => analisi.nome(id)))}
     {#if piena}<p class="nota">Il resto della Sala rimane com’è.</p>{/if}
     <div class="fila"><button class="tasto forte" onclick={() => { el.close(); salva(); }}>Salva</button><button class="tasto" onclick={() => el.close()}>Torna indietro</button></div>
   </div>

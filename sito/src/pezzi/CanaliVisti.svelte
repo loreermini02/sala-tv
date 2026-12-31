@@ -1,5 +1,6 @@
 <script>
   // I canali che si guardano davvero: tornano spesso e parlano dei temi che stanno sui ripiani. Si aggiornano mentre si spostano i temi.
+  import { untrack } from 'svelte';
   import { analisi } from '../lib/analisi.svelte.js';
   import { ANNO, PERIODI, canali, spesso } from '../lib/abitudini.js';
   import { sfuma } from '../lib/moto.js';
@@ -10,9 +11,11 @@
   import Logo from './Logo.svelte';
   import Scelta from './Scelta.svelte';
   // tema: da un identificativo a { nome, tinta }
-  let { tema } = $props();
+  // nuovi: si comincia da quelli che non sono nella Sala.
+  let { tema, nuovi = false } = $props();
+  analisi.iscrizioni().catch((e) => console.warn('Iscrizioni:', e?.message || e));
   const PRIMI = 10, INCERTI = 6;
-  let quali = $state('tutti'), cerca = $state(''), quanti = $state(PRIMI), tuttiNonso = $state(false);
+  let quali = $state(untrack(() => nuovi ? 'nuovi' : 'tutti')), cerca = $state(''), quanti = $state(PRIMI), tuttiNonso = $state(false);
   let giorni = $derived(Math.min(analisi.periodo, analisi.giorni)), segue = (id) => !!sala.canaleDi.get(id)?.seguito, restano = (id) => segue(id) || analisi.segui(id);
   let l = $derived(canali(analisi.nel, giorni, analisi.ripiani, analisi.pronti)), q = $derived(piano(cerca).trim()), solo = $derived(quali === 'nuovi' && sala.seguiti.length > 0);
   // Già nella Sala ma mai aperti nel periodo: in fondo, per poterli togliere.
@@ -22,7 +25,10 @@
   let nonso = $derived(q ? [] : tutti.filter((c) => c.nonso && !segue(c.id))), righe = $derived(tutti.filter((c) => !nonso.includes(c)));
   let viste = $derived(righe.filter((c, i) => i < quanti || (!q && restano(c.id)))), mancano = $derived(righe.length - viste.length), vuoti = $derived(fermi.filter(trovato));
   let nonsoVisti = $derived(nonso.filter((c, i) => tuttiNonso || i < INCERTI || analisi.segui(c.id)));
-  $effect(() => { analisi.prendiLoghi([...viste, ...nonsoVisti].map((c) => c.id)); });
+  // Le iscrizioni di YouTube che non sono già qui sopra e non si seguono nella Sala.
+  let tutteIscritte = $state(false), iscritte = $derived.by(() => { const ci = new Set(tutti.map((c) => c.id)), di = new Map(l.map((c) => [c.id, c])); return [...analisi.iscritti.keys()].filter((id) => !segue(id) && !ci.has(id) && (!q || piano(analisi.nome(id)).includes(q))).map((id) => ({ id, c: di.get(id) })).sort((a, b) => (b.c?.video || 0) - (a.c?.video || 0) || analisi.nome(a.id).localeCompare(analisi.nome(b.id), 'it')); });
+  let iscritteViste = $derived(tutteIscritte || q ? iscritte : iscritte.filter((c, i) => i < INCERTI || analisi.segui(c.id))), tutteSi = $derived(iscritte.every((c) => analisi.segui(c.id)));
+  $effect(() => { analisi.prendiLoghi([...viste, ...nonsoVisti, ...iscritteViste].map((c) => c.id)); });
   const MESE = new Intl.DateTimeFormat('it', { month: 'long', year: 'numeric' }), quando = (t) => { const m = t && MESE.format(new Date(t)); return !m ? (analisi.giorni > ANNO - 14 ? 'Mai aperto negli ultimi 12 mesi' : 'Mai aperto in questo file') : 'Ultimo video aperto ' + (/^[ao]/.test(m) ? 'ad ' : 'a ') + m; };
   // Passando su un canale: quanto lo si guardava su YouTube e quanto lo si guarda nella Sala.
   const NOMI = new Map(PERIODI), ALTO = 260;
@@ -53,10 +59,12 @@
   <div class="carta">
     {#if l.length > 12 || l.some((c) => !c.si && !restano(c.id))}<input class="campo" type="search" autocomplete="off" bind:value={cerca} oninput={() => { quanti = PRIMI; }} placeholder="Cerca un canale" aria-label="Cerca un canale">{/if}
     <div class="canali">{#each viste as c (c.id)}{@render riga(c.id, c)}{/each}{#each vuoti as c (c.id)}{@render riga(c.id, null, c.ultimo)}{/each}</div>
-    {#if !viste.length && !vuoti.length}<p class="nota">{q ? 'Nessun canale con questo nome tra quelli che hai aperto.' : solo ? 'Segui già tutti i canali che guardi spesso.' : 'Nessun canale che guardi spesso parla dei temi che hai scelto.'}</p>{/if}
+    {#if !viste.length && !vuoti.length}<p class="nota">{q ? 'Nessun canale con questo nome tra quelli che hai aperto.' : solo ? 'Segui già tutti i canali che guardi spesso e parlano dei tuoi interessi.' : 'Nessun canale che guardi spesso parla dei temi che hai scelto.'}</p>{/if}
     {#if mancano}<button class="tasto" onclick={() => { quanti += PRIMI; }}>Mostra altri {Math.min(PRIMI, mancano)} canali</button>{/if}
     {#if nonso.length}<h3>Li guardi spesso, ma non so di cosa parlano</h3><div class="canali">{#each nonsoVisti as c (c.id)}{@render riga(c.id, c)}{/each}</div>
       {#if nonsoVisti.length < nonso.length}<button class="tasto" onclick={() => { tuttiNonso = true; }}>Mostra tutti ({nonso.length})</button>{/if}{/if}
+    {#if iscritte.length}<div class="capo iscritte"><h3>Le tue iscrizioni che guardi poco</h3><button class="link" onclick={() => { analisi.spuntaTutti(iscritte.map((c) => c.id), !tutteSi); }}>{tutteSi ? 'Togli la spunta a tutti' : 'Spunta tutti'}</button></div><div class="canali">{#each iscritteViste as { id, c } (id)}{@render riga(id, c, 0)}{/each}</div>
+      {#if iscritteViste.length < iscritte.length}<button class="tasto" onclick={() => { tutteIscritte = true; }}>Mostra tutti ({iscritte.length})</button>{/if}{/if}
   </div>
 </section>
 <style>
@@ -84,6 +92,8 @@
   .velo .assi { display: flex; justify-content: space-between; margin-top: 3px; font-size: 12.5px; color: var(--tenue); }
   .qui { margin-top: 10px; border-top: 1px solid var(--riga); padding-top: 9px; }
   h3 { margin: 26px 0 8px; font-size: 18px; }
+  .iscritte { margin: 26px 0 4px; }
+  .iscritte h3 { margin: 0; }
   .carta > .tasto { margin-top: 14px; }
   p.nota { margin: 0; }
 </style>

@@ -12,7 +12,7 @@ const PRESUNTI = 10;   // minuti di un video, finché YouTube non dice quanto du
 
 class Analisi {
   letta = $state(false);                 // si è già guardato se in questo browser c'è una cronologia
-  dati = $state.raw(null);               // { caricato, aperti: [{ id, t, canale, titolo }], nomi: { canale: nome }, iscritti, pubblicita, musica }: delle ultime due solo quando, in giorni prima dell'ultimo video
+  dati = $state.raw(null);               // { caricato, aperti: [{ id, t, canale, titolo }], nomi: { canale: nome }, iscritti: [{ id, nome }], pubblicita, musica }: delle ultime due solo quando, in giorni prima dell'ultimo video
   saputi = $state.raw(new Map());        // di ogni video: { durata, short, tema }. tema: undefined se è ancora da capire, vuoto se è incerto
   loghi = $state.raw({});
   conti = $state.raw({ fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' });   // fase: chiede, scarica, conta, errore; vuota: finito
@@ -72,12 +72,14 @@ class Analisi {
   vaBene(t) { const i = this.riga.get(t); if (this.inSala(t) && i.peso === this.ripiani[t]) sala.vaBene(t); else this.zitti = { ...this.zitti, [t]: this.ripiani[t] }; }
   zitto(t) { const i = this.riga.get(t); return this.zitti[t] === this.ripiani[t] || (this.inSala(t) && i.peso === this.ripiani[t] && new Date(i.peso_dal) > Date.now()); }
   cambiati = $derived(Object.keys(this.ripiani).filter((t) => this.cambia(t)));
-  toccato = $derived([this.mosse, this.interruttori, this.spunte].some((x) => Object.keys(x).length > 0));
+  toccato = $derived([this.mosse, this.interruttori].some((x) => Object.keys(x).length > 0));
 
   // ─── I canali ───
   segui(id) { return this.spunte[id] ?? !!sala.canaleDi.get(id)?.seguito; }
   spunta(id) { this.spunte = { ...this.spunte, [id]: !this.segui(id) }; }
-  nome(id) { return sala.canaleDi.get(id)?.nome || this.dati?.nomi[id] || 'Canale senza nome'; }
+  spuntaTutti(ids, si) { this.spunte = { ...this.spunte, ...Object.fromEntries(ids.map((id) => [id, si])) }; }
+  iscritti = $derived(new Map((this.dati?.iscritti || []).filter((c) => c.id).map((c) => [c.id, c.nome])));   // su YouTube
+  nome(id) { return sala.canaleDi.get(id)?.nome || this.dati?.nomi[id] || this.iscritti.get(id) || 'Canale senza nome'; }
   canale(id) { return { id, nome: this.nome(id), logo: sala.canaleDi.get(id)?.logo || this.loghi[id] }; }
   aggiunti = $derived(Object.keys(this.spunte).filter((id) => this.spunte[id] && !sala.canaleDi.get(id)?.seguito));
   tolti = $derived(Object.keys(this.spunte).filter((id) => !this.spunte[id] && sala.canaleDi.get(id)?.seguito));
@@ -109,20 +111,31 @@ class Analisi {
     this.dati = dati; this.periodo = primoPeriodo(storia(this.aperti)); this.spunte = {};   // i canali erano quelli del file di prima, gli interessi scelti restano
     this.conti = this.serve() ? { fase: 'chiede', fatti: 0, tot: 0, scarico: 0, perche: '' } : { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' };
   }
-  dimentica() { this.mosse = {}; this.interruttori = {}; this.spunte = {}; this.prima = {}; this.zitti = {}; }
+  dimentica() { this.mosse = {}; this.interruttori = {}; this.prima = {}; this.zitti = {}; }
   // Il file nuovo prende il posto di quello di prima. Regole, interessi e canali non si toccano.
   async carica(file) {
     const { leggiTakeout } = await import('./takeout.js'), r = await leggiTakeout(file), fine = r.video.at(-1).t, quando = (l) => l.map((t) => Math.max(0, Math.floor((fine - t) / 864e5))).filter((g) => g < ANNO), nomi = {};
     const aperti = r.video.filter((v) => fine - v.t < (ANNO + 2) * 864e5).map(({ nome, ...v }) => { if (v.canale) nomi[v.canale] = nome; return v; });
     this.ferma();
-    const dati = { caricato: tempo.giorno, aperti, nomi, iscritti: r.iscritti.map((c) => c.id), pubblicita: quando(r.pubblicita), musica: quando(r.musica) };
+    const dati = { caricato: tempo.giorno, aperti, nomi, iscritti: r.iscritti.length ? r.iscritti : this.dati?.iscritti || [], pubblicita: quando(r.pubblicita), musica: quando(r.musica) };
     this.letta = true; this.leggendo = Promise.resolve();
     this.mostra(dati, { modello: MODELLO, di: this.saputi });   // di un video già riconosciuto non serve rifare i conti
     await scrivi('cronologia', dati); this.ricorda();
     navigator.storage?.persist?.().catch(() => {});             // si chiede al browser di non buttarla se manca spazio
     this.riconosci();
   }
-  async togli() { this.ferma(); this.dati = null; this.saputi = new Map(); this.loghi = {}; this.chiesti.clear(); this.dimentica(); await Promise.all(['cronologia', 'cronologia:temi', 'cronologia:loghi'].map(cancella)); }
+  // I canali a cui si è iscritti su YouTube, se nel file c'erano: servono a «Importa da YouTube», senza chiedere il file un'altra volta.
+  // Prima si teneva solo l'identificativo: di quelli il nome si chiede a YouTube.
+  async iscrizioni() {
+    await this.apri();
+    const l = this.dati?.iscritti || [];
+    if (!l.some((c) => typeof c === 'string')) return l;
+    const ids = l.map((c) => c.id || c), nomi = { ...this.dati.nomi }, mancano = ids.filter((id) => !nomi[id]);
+    for (let i = 0; i < mancano.length; i += 50) for (const c of await fai('dati_canali', { p_id: mancano.slice(i, i + 50) })) nomi[c.id] = c.nome;
+    return this.iscrivi(ids.filter((id) => nomi[id]).map((id) => ({ id, nome: nomi[id] })));
+  }
+  iscrivi(iscritti) { if (this.dati) { this.dati = { ...this.dati, iscritti }; scrivi('cronologia', this.dati); } return iscritti; }
+  async togli() { this.ferma(); this.dati = null; this.saputi = new Map(); this.loghi = {}; this.chiesti.clear(); this.spunte = {}; this.dimentica(); await Promise.all(['cronologia', 'cronologia:temi', 'cronologia:loghi'].map(cancella)); }
 
   // ─── Di cosa parlano ───
   giro = 0;
