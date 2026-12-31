@@ -46,7 +46,7 @@
     const prima = [...f.filter((t) => analisi.inSala(t.id)), ...f.filter((t) => !analisi.inSala(t.id))], altri = prima.slice(13);   // quelli già nella Sala restano visibili
     return [...prima.slice(0, 13), con({ nome: 'Altri interessi', q: altri.reduce((a, t) => a + t.q, 0), tinta: '#6B5264' }, altri)];
   });
-  let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi)].filter(([t]) => !analisi.zitto(t))) : new Map());
+  let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   function salva() { analisi.salva(); sala.avverti('Salvato nella Sala.'); }
 </script>

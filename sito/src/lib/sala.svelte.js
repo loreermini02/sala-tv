@@ -84,11 +84,13 @@ class Sala {
   forzeDi = $derived(Object.fromEntries(this.forzeMie.map((i) => [i.tema, i.forza])));
   parti = $derived(parti(this.forze));
 
+  daQuando = $derived((tempo.giorno, Object.fromEntries(this.miei.map((i) => [i.tema, giorni(i.dal)]))));   // da quanti giorni un interesse è nella Sala
   // Un peso scelto a mano che non corrisponde più a quello che si guarda: la Sala propone di metterlo in Auto, così si adatta da solo. In Home lo chiede dopo tre settimane.
+  // E un interesse di cui non si finisce più niente: propone di toglierlo.
   cambio = $derived.by(() => {
     if (this.imp.consigli_accesi === false) return null;
     const da = new Map(this.miei.map((i) => [i.tema, giorni(i.peso_dal)]));
-    const [t, c] = [...fuoriPosto(Object.fromEntries(this.miei.map((i) => [i.tema, i.peso])), this.uso, this.forzeDi)].filter(([t, c]) => !c.pochi && da.get(t) >= ATTESA).sort((a, b) => b[1].quanto - a[1].quanto)[0] || [];
+    const [t, c] = [...fuoriPosto(Object.fromEntries(this.miei.map((i) => [i.tema, i.peso])), this.uso, this.forzeDi, this.daQuando)].filter(([t, c]) => !c.pochi && da.get(t) >= ATTESA).sort((a, b) => b[1].quanto - a[1].quanto)[0] || [];
     return t ? { tema: t, ...c } : null;
   });
   // Dopo un no se ne riparla tra due mesi.
@@ -98,6 +100,10 @@ class Sala {
     const c = this.cambio, di = (t) => minuscola(this.temaDi.get(t)?.nome || '');
     if (c) {
       const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.ripiano);
+      if (c.via) return { txt: maiuscola(di(c.tema)) + ' non ti interessa più?', siTxt: 'Toglilo', noTxt: 'Lascialo',
+        nota: 'Negli ultimi due mesi ne sono arrivati ' + c.arrivati + ' e non ne hai finito nessuno. Se lo togli lo ritrovi tra i Rimossi, in Interessi.',
+        si: () => { this.interesse(c.tema, 'rimosso'); this.avverti(maiuscola(di(c.tema)) + ' non è più tra i tuoi interessi.', () => { this.interesse(c.tema, i.stato); this.ritocca(c.tema, { dal: i.dal }); }); },
+        no: () => { this.vaBene(c.tema); this.avverti('Va bene, ' + di(c.tema) + ' resta tra i tuoi interessi.'); } };
       return { txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Metti in Auto', noTxt: 'Lascia in ' + da,
         nota: 'Nell’ultimo mese ' + (c.piu ? 'ne hai finiti ' + c.finiti + ' su ' + c.tutti : 'ne sono arrivati ' + c.arrivati + ' e ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti)) + '. In Auto il peso segue quello che guardi.',
         si: () => { this.pesa(c.tema, 'automatico'); this.avverti(maiuscola(di(c.tema)) + ' ora è in Auto.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },

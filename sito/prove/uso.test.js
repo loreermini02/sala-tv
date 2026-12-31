@@ -21,9 +21,19 @@ test('il ripiano che non rispecchia quello che si guarda', () => {
   const R = { ai: 'molto', storia: 'normale', arte: 'normale', spazio: 'poco', chimica: 'automatico', fisica: 'rimossi' }, chi = (x) => [...fuoriPosto(R, x)].map(([t, c]) => [t, c.piu]);   // ai 36%, storia e arte 18%, spazio 9%
   assert.deepEqual(chi(u({ ai: 14, storia: 7, arte: 7, spazio: 3 })), []);                       // come previsto
   assert.deepEqual(chi(u({ ai: 2, storia: 18, arte: 7, spazio: 3 })), [['ai', false], ['storia', true]]);
-  assert.deepEqual(chi(u({ ai: 14, storia: 7, arte: 5, spazio: 14, chimica: 20, fisica: 9 })), []);   // Poco, Auto e Rimossi non si toccano
+  assert.deepEqual(chi(u({ ai: 14, storia: 7, arte: 5, spazio: 3, chimica: 20, fisica: 9 })), []);   // Auto e Rimossi non si toccano
+  assert.deepEqual(chi(u({ ai: 14, storia: 7, arte: 7, spazio: 8 })), [['spazio', true]]);       // Poco, ma se ne guarda tanto
   assert.deepEqual(chi(u({ ai: 0, storia: 10 }, 19)), []);                                       // troppo pochi video in tutto
   assert.deepEqual(chi(u({ ai: 8, storia: 4, arte: 1, spazio: 1 }, 16 + 4)), [['arte', false]].filter(() => 20 * 2 / 11 >= 3));
   assert.equal(fuoriPosto(R, u({ ai: 1, storia: 7, arte: 7 }, 40, 5)).get('ai').pochi, true);    // ne guarda poco perché ne arrivano pochi
   assert.equal(fuoriPosto(R, u({ ai: 1, storia: 7, arte: 7 })).get('ai').pochi, false);
+});
+test('un interesse che non c’è più', () => {
+  const video = Array.from({ length: 22 }, (_, i) => ({ id: 's' + i, temi: { storia: 80 }, entrato: fa(3) })), visioni = Object.fromEntries(video.map((v) => [v.id, { visto: fa(2), guardati: 60 }])), R = { storia: 'normale', palestra: 'automatico' };
+  const di = (n, quando, da = 70, visto = {}) => fuoriPosto(R, uso([...video, ...Array.from({ length: n }, (_, i) => ({ id: 'p' + i, temi: { palestra: 80 }, entrato: fa(quando) }))], { ...visioni, ...visto }, ora), {}, { palestra: da, storia: 70 }).get('palestra')?.via;
+  assert.equal(di(8, 40), true); assert.equal(di(7, 40), undefined);                 // ne servono abbastanza
+  assert.equal(di(20, 3), undefined); assert.equal(di(20, 80), undefined);           // appena arrivati, o troppo vecchi
+  assert.equal(di(8, 40, 20), undefined);                                            // scelto da poco
+  assert.equal(di(8, 40, 70, { p1: { visto: fa(45), guardati: 60 } }), undefined);   // uno l'ha finito
+  assert.equal(uso([], {}, ora, [{ video: 'a', tema: 'ai', giorno: fa(20) }, { video: 'b', tema: 'ai', giorno: fa(1) }]).lungo.get('ai').arrivati, 1);
 });
