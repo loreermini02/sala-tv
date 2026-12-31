@@ -6,9 +6,10 @@
   // Le stesse parti, viste una accanto all'altra: ogni torta divide i temi nello stesso ordine e con gli stessi colori: uno per gruppo, e dentro il gruppo una sfumatura per tema.
   // Passando su un tema lo si vede in tutte: al centro c'è quanto pesa in ognuna. Un clic lo tiene.
   import { GRIGIO, GRUPPI } from '../lib/colori.js';
-  // torte: { id, titolo, sotto, quote: Map(tema, parte), vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
+  // torte: { id, titolo, corto, sotto, dentro, quote: Map(tema, parte), piccoli, vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
+  // piccoli: i temi che in quella torta non hanno una fetta loro. Si sommano in «Altri temi», insieme ai video dal tema incerto.
   let { torte, temi, tinta } = $props();
-  const R = 92, DENTRO = 60, INCERTO = { id: '', nome: 'Tema incerto', gruppo: '' };
+  const R = 92, DENTRO = 60, ALTRI = { id: '', nome: 'Altri temi', gruppo: '' };
   let sopra = $state(null), fermo = $state(null), casa = $state();
   let su = $derived(sopra ?? fermo), gruppi = Object.keys(GRUPPI);
   let ordine = $derived([...temi].sort((a, b) => gruppi.indexOf(a.gruppo) - gruppi.indexOf(b.gruppo)));   // dentro il gruppo resta l'ordine di chi chiama
@@ -18,8 +19,8 @@
     return 'M' + p(a, R) + 'A' + R + ' ' + R + ' 0 ' + g + ' 1 ' + p(b, R) + 'L' + p(b, DENTRO) + 'A' + DENTRO + ' ' + DENTRO + ' 0 ' + g + ' 0 ' + p(a, DENTRO) + 'Z';
   }
   let viste = $derived(torte.map((x) => {
-    let da = 0; const l = ordine.filter((t) => x.quote.get(t.id)).map((t) => ({ ...t, q: x.quote.get(t.id) })), resto = 1 - l.reduce((a, t) => a + t.q, 0);
-    if (l.length && resto > .004) l.push({ ...INCERTO, q: resto });
+    let da = 0; const l = ordine.filter((t) => x.quote.get(t.id) && !x.piccoli?.has(t.id)).map((t) => ({ ...t, q: x.quote.get(t.id) })), resto = 1 - l.reduce((a, t) => a + t.q, 0);
+    if (l.length && resto > .004) l.push({ ...ALTRI, q: resto });
     // Fra un gruppo e l'altro c'è più spazio che fra due temi dello stesso gruppo: a colpo d'occhio si vedono i gruppi.
     const fette = l.map((t, i) => {
       const s = l.length > 1 ? Math.min(.004, t.q / 4) : 0, a = l.at(i - 1).gruppo !== t.gruppo ? s : 0, b = l[(i + 1) % l.length].gruppo !== t.gruppo ? s : 0;
@@ -27,16 +28,23 @@
     });
     return { ...x, fette };
   }));
+  // Un tema senza una fetta sua accende «Altri temi»; «Altri temi» accende nelle altre torte i temi che contiene.
+  const dentro = (id) => torte.some((x) => x.piccoli?.has(id));
+  const acceso = (x, id) => su === '' ? !id || dentro(id) : id === (x.piccoli?.has(su) ? '' : su);
+  const pesa = (x) => su === '' ? x.fette.filter((t) => acceso(x, t.id)).reduce((a, t) => a + t.q, 0) : x.quote.get(su) || 0;
+  let altri = $derived([...ordine.filter((t) => dentro(t.id)).map((t) => t.nome),
+    ...(viste.some((x) => (x.fette.find((t) => !t.id)?.q || 0) - [...(x.piccoli || [])].reduce((a, t) => a + (x.quote.get(t) || 0), 0) > .004) ? ['video dal tema incerto'] : [])]);
   // Sotto, ogni tema una volta sola con quanto pesa in ogni torta. In due colonne, più o meno lunghe uguali.
   let colonne = $derived.by(() => {
-    const quanti = (x, id) => x.fette.find((t) => t.id === id)?.q || 0;
-    const blocchi = [...gruppi, ''].map((g) => ({ gruppo: g, temi: [...ordine, INCERTO].filter((t) => t.gruppo === g && viste.some((x) => quanti(x, t.id))).map((t) => ({ ...t, q: viste.map((x) => quanti(x, t.id)) })) })).filter((b) => b.temi.length);
+    const fetta = (x, id) => x.fette.find((t) => t.id === id)?.q || 0;
+    // parti: quanto è la fetta. q: quanto pesa davvero, anche se sta dentro «Altri temi».
+    const blocchi = [...gruppi, ''].map((g) => ({ gruppo: g, temi: [...ordine, ALTRI].filter((t) => t.gruppo === g && viste.some((x) => fetta(x, t.id))).map((t) => ({ ...t, parti: viste.map((x) => fetta(x, t.id)), q: viste.map((x) => t.id ? x.quote.get(t.id) || 0 : fetta(x, '')) })) })).filter((b) => b.temi.length);
     const alto = (b) => b.temi.length + 1.4, tutto = blocchi.reduce((a, b) => a + alto(b), 0), due = [[], []]; let fin = 0;
     for (const b of blocchi) { due[fin + alto(b) / 2 <= tutto / 2 ? 0 : 1].push(b); fin += alto(b); }
     return due.filter((c) => c.length);
   });
   const cifra = (q) => q ? parte(q).replace('meno dell’1%', '<1%') : '–';
-  const nome = (id) => id === '' ? INCERTO.nome : temi.find((t) => t.id === id)?.nome;
+  const nome = (id) => id === '' ? ALTRI.nome : temi.find((t) => t.id === id)?.nome;
   const tieni = (id) => { fermo = fermo === id ? null : id; };
 </script>
 <svelte:document onpointerdown={(e) => { if (fermo !== null && !casa?.contains(e.target)) fermo = null; }} onkeydown={(e) => { if (e.key === 'Escape') fermo = null; }} />
@@ -44,21 +52,21 @@
   <div class="torte" style:--quante={torte.length}>
     {#each viste as x (x.id)}<div class="una" role="group" aria-label={x.titolo}><h3>{x.titolo}</h3><p class="nota">{x.sotto}</p>
       {#if !x.fette.length}<div class="vuota">{x.vuota}</div>
-      {:else}{const q = $derived(su === null ? 0 : x.fette.find((t) => t.id === su)?.q || 0)}
+      {:else}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="tonda" onpointerleave={() => { sopra = null; }}>
           <svg viewBox="-100 -100 200 200" role="img" aria-label={x.fette.map((t) => t.nome + ' ' + parte(t.q)).join(', ')}>
-            {#each x.fette as t (t.id)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><path d={t.d} fill={t.id ? tinta(t.id) : GRIGIO} class={{ via: su !== null && su !== t.id }} data-fetta={t.id} onpointerenter={() => { sopra = t.id; }} onclick={() => tieni(t.id)} />{/each}
+            {#each x.fette as t (t.id)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><path d={t.d} fill={t.id ? tinta(t.id) : GRIGIO} class={{ via: su !== null && !acceso(x, t.id) }} data-fetta={t.id} onpointerenter={() => { sopra = t.id; }} onclick={() => tieni(t.id)} />{/each}
           </svg>
-          <div class="centro" aria-hidden="true">{#if su !== null}<span>{nome(su)}</span><strong>{parte(q)}</strong>{:else}<span>{x.fette.filter((t) => t.id).length === 1 ? '1 tema' : x.fette.filter((t) => t.id).length + ' temi'}</span>{/if}</div>
+          <div class="centro" aria-hidden="true">{#if su !== null}<span>{nome(su)}</span><strong>{parte(pesa(x))}</strong>{#if x.piccoli?.has(su)}<span class="dove">in Altri temi</span>{/if}{:else}<span>{x.dentro}</span>{/if}</div>
         </div>
       {/if}</div>{/each}
   </div>
   <div class="colonne">{#each colonne as c, n (n)}<table>
     <thead><tr><td></td>{#each torte as x (x.id)}<th scope="col">{x.corto}</th>{/each}</tr></thead>
     {#each c as b (b.gruppo)}<tbody>
-      {#if b.gruppo}<tr class="gruppo"><th scope="row">{b.gruppo}</th>{#each torte as x, i (x.id)}<td>{cifra(b.temi.reduce((a, t) => a + t.q[i], 0))}</td>{/each}</tr>{/if}
-      {#each b.temi as t (t.id)}<tr class={['tema', { via: su !== null && su !== t.id, su: su === t.id }]} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }}><th scope="row"><button aria-pressed={fermo === t.id} onclick={() => tieni(t.id)}><i style:background={t.id ? tinta(t.id) : GRIGIO}></i><span class="nome">{t.nome}</span></button></th>{#each t.q as q, i (i)}<td class={{ niente: !q }}>{cifra(q)}</td>{/each}</tr>{/each}
+      {#if b.gruppo}<tr class="gruppo"><th scope="row">{b.gruppo}</th>{#each torte as x, i (x.id)}<td>{cifra(b.temi.reduce((a, t) => a + t.parti[i], 0))}</td>{/each}</tr>{/if}
+      {#each b.temi as t (t.id)}<tr class={['tema', { via: su !== null && su !== t.id && !(su === '' && dentro(t.id)), su: su === t.id }]} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }}><th scope="row"><button aria-pressed={fermo === t.id} onclick={() => tieni(t.id)}><i style:background={t.id ? tinta(t.id) : GRIGIO}></i><span class="nome">{t.nome}{#if !t.id && altri.length}<small>{altri.join(', ')}</small>{/if}</span></button></th>{#each t.q as q, i (i)}<td class={{ niente: !t.parti[i] }} title={q && !t.parti[i] ? 'Nella torta è dentro «Altri temi»' : undefined}>{cifra(q)}</td>{/each}</tr>{/each}
     </tbody>{/each}
   </table>{/each}</div>
 </div>
@@ -72,9 +80,10 @@
   path { stroke: #fff; stroke-width: 1.4; cursor: pointer; transition: opacity .15s; }
   path.via { opacity: .18; }
   .centro { position: absolute; inset: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; font-size: 14px; line-height: 1.2; color: var(--tenue); }
+  .centro .dove { margin-top: 4px; font-size: 12.5px; }
   .centro strong { margin-top: 3px; font: 700 26px/1 var(--titoli); color: var(--testo); }
   .colonne { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; margin-top: 20px; border-top: 1px solid var(--riga); padding-top: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 15px; }
   th { font-weight: 400; text-align: left; }
   td, thead th { width: 76px; padding: 0 8px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
   thead td { width: auto; }
@@ -86,6 +95,7 @@
   .tema .niente { font-weight: 400; color: var(--tenue); }
   .tema.via { opacity: .45; }
   .tema.su { background: var(--riquadro); }
+  small { display: block; padding: 1px 0 4px; font-size: 13px; line-height: 1.3; white-space: normal; color: var(--tenue); }
   .tema button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; font-size: 15px; text-align: left; }
   .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   i { flex: none; width: 11px; height: 11px; border-radius: 50%; }

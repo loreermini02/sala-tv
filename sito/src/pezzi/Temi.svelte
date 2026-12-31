@@ -2,7 +2,7 @@
   // Gli interessi, tutti qui: quanto conta ogni tema e, se c'è la cronologia, quanto se ne guarda e quali canali ne parlano.
   // Sta nella pagina Interessi. Nella guida se ne vede una parte per volta ("solo": temi o canali) e a salvare pensa lei.
   import { analisi } from '../lib/analisi.svelte.js';
-  import { perTema } from '../lib/abitudini.js';
+  import { ENTRA, perTema } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
   import { DETTI } from '../lib/rete.js';
   import { GRIGIO, sfumature } from '../lib/colori.js';
@@ -36,9 +36,11 @@
   // y: su YouTube, s: nella Sala; a parole, vuote se non si sanno.
   let temi = $derived(Object.keys(analisi.ripiani).map((t) => ({ id: t, nome: nome(t), q: quota.get(t) || 0, s: quoteSala.get(t) || 0, y: youtube ? parte(quota.get(t)) : '', qui: nellaSala ? parte(quoteSala.get(t)) : '', tinta: tinta(t) })).sort((a, b) => (nellaSala ? b.s - a.s : 0) || b.q - a.q));
   // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani.
-  let torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', sotto: 'Dai canali a cui torni', quote: quota, vuota: 'In questo periodo non hai aperto video.' },
-    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
-    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', sotto: 'Dai ripiani qui sotto', quote: parteVoluta(analisi.ripiani, sala.forzeDi), vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
+  // Su YouTube i temi sotto il 3% si sommano in «Altri temi», come il ripiano; restano comunque i primi quattro. Nella Sala e in quello che si vorrebbe ci sono tutti.
+  let piccoli = $derived(new Set(quote.slice(4).filter(([, q]) => q < ENTRA).map(([t]) => t)));
+  let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Dai canali a cui torni', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
+    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', dentro: conta(sala.uso.finiti, 'video', 'video'), sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
+    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
   let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   function salva() { analisi.salva(); sala.avverti('Salvato nella Sala.'); }
