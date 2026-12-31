@@ -5,6 +5,7 @@
 <script>
   // Le stesse parti, viste una accanto all'altra: ogni torta divide i temi nello stesso ordine e con gli stessi colori: uno per gruppo, e dentro il gruppo una sfumatura per tema.
   // Passando su un tema lo si vede in tutte: al centro c'è quanto pesa in ognuna. Un clic lo tiene.
+  import { ENTRA } from '../lib/abitudini.js';
   import { GRIGIO, GRUPPI } from '../lib/colori.js';
   // torte: { id, titolo, corto, dove, sotto, dentro, quote: Map(tema, parte), piccoli, vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
   // piccoli: i temi che in quella torta non hanno una fetta loro. Si sommano in «Altri temi», insieme ai video dal tema incerto.
@@ -32,8 +33,8 @@
   const dentro = (id) => torte.some((x) => x.piccoli?.has(id));
   const acceso = (x, id) => su === '' ? !id || dentro(id) : id === (x.piccoli?.has(su) ? '' : su);
   const pesa = (x) => su === '' ? x.fette.filter((t) => acceso(x, t.id)).reduce((a, t) => a + t.q, 0) : x.quote.get(su) || 0;
-  let altri = $derived([...ordine.filter((t) => dentro(t.id)).map((t) => t.nome),
-    ...(viste.some((x) => (x.fette.find((t) => !t.id)?.q || 0) - [...(x.piccoli || [])].reduce((a, t) => a + (x.quote.get(t) || 0), 0) > .004) ? ['video dal tema incerto'] : [])]);
+  let altri = $derived(ordine.filter((t) => dentro(t.id)).map((t) => t.nome));
+  let incerti = $derived(viste.some((x) => (x.fette.find((t) => !t.id)?.q || 0) - [...(x.piccoli || [])].reduce((a, t) => a + (x.quote.get(t) || 0), 0) > .004));
   // Sotto, ogni tema una volta sola con quanto pesa in ogni torta. In due colonne, più o meno lunghe uguali.
   let colonne = $derived.by(() => {
     const fetta = (x, id) => x.fette.find((t) => t.id === id)?.q || 0;
@@ -73,7 +74,7 @@
   </table>{/each}</div>
   {#if resto.length}<button class={['altri', { via: su !== null && su !== '' && !dentro(su), su: su === '' }]} aria-pressed={fermo === ''} onpointerenter={() => { sopra = ''; }} onpointerleave={() => { sopra = null; }} onclick={() => tieni('')}>
     <span class="capo"><i style:background={GRIGIO}></i>{ALTRI.nome}{#each resto as x (x.dove)}<span><b>{parte(x.q)}</b> {x.dove}</span>{/each}</span>
-    {#if altri.length}<small>{altri.join(', ')}</small>{/if}
+    {#if altri.length}<small>Visti per meno del {Math.round(ENTRA * 100)}% ciascuno: {altri.join(', ')}.</small>{/if}{#if incerti}<small>{altri.length ? 'Ci sono anche i video' : 'Sono i video'} di cui non riconosco il tema.</small>{/if}
   </button>{/if}
 </div>
 <style>
