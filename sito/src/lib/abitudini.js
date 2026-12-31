@@ -88,6 +88,14 @@ export function abituali(l, giorni) {
 }
 
 // Un canale segue i ripiani: ogni suo tema vale la sua parte per il peso del ripiano. Chi torna più spesso va più su.
+// Quanti video per volta, dal più vecchio al più recente: mese per mese se il periodo è lungo, altrimenti settimana per settimana.
+export function tratti(v, giorni) {
+  const n = giorni > 120 ? Math.min(12, Math.ceil(giorni / 30.5)) : Math.max(1, Math.ceil(giorni / 7)), l = Array(n).fill(0);
+  for (const x of v) l[n - 1 - Math.min(n - 1, Math.floor(x.fa * n / giorni))]++;
+  return l;
+}
+const SPESSO = [[.85, 'Ogni settimana'], [.6, 'Quasi ogni settimana'], [.4, 'Una settimana sì e una no'], [.2, 'Una o due volte al mese'], [0, 'Meno di una volta al mese']];
+export const spesso = (settimane, su) => SPESSO.find(([q]) => settimane / su >= q)[1];
 // Quello che conta di più dice anche quante settimane servono: su Molto la metà, su Poco il doppio. pronti: i temi si sanno già.
 export function canali(l, giorni, ripiani, pronti = true) {
   const sett = settimane(giorni), suoi = perCanale(l), soglia = sogliaDi(suoi, sett);
@@ -95,7 +103,7 @@ export function canali(l, giorni, ripiani, pronti = true) {
     const s = quante(v), temi = pronti ? perTema(v).filter(([, q]) => q >= 0.1).slice(0, 3) : []; let voto = 0, max = 0, peso = 0;
     for (const [t, q] of temi) { const vale = VALE[ripiani[t]] || 0, k = q * vale; voto += k; if (k > max) { max = k; peso = vale; } }
     const abituale = s >= serve(soglia, peso) && recente(v);
-    return { id, video: v.length, settimane: s, su: sett, temi, voto: voto * (0.5 + 0.5 * s / sett), abituale, si: abituale && (!pronti || voto > 0), nonso: abituale && pronti && !temi.length };
+    return { id, video: v.length, settimane: s, su: sett, tratti: tratti(v, Math.min(giorni, ANNO)), temi, voto: voto * (0.5 + 0.5 * s / sett), abituale, si: abituale && (!pronti || voto > 0), nonso: abituale && pronti && !temi.length };
   }).sort((a, b) => b.voto - a.voto || b.settimane - a.settimane || b.video - a.video);
 }
 

@@ -1,6 +1,6 @@
 // L'analisi della cronologia, con abitudini inventate.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { abituali, aSettimana, canali, daiVicini, daSala, fatti, mappa, perTema, pesiTemi, poco, posti, prepara, primo, primoPeriodo, siPuo, storia } from '../src/lib/abitudini.js';
+import { abituali, aSettimana, canali, daiVicini, daSala, fatti, mappa, perTema, pesiTemi, poco, posti, prepara, primo, primoPeriodo, siPuo, storia, spesso, tratti } from '../src/lib/abitudini.js';
 
 const alle = (iso, id = iso, d = {}) => ({ id, t: Date.parse(iso), canale: 'a', ...d });
 // n video di un tema, uno ogni "ogni" giorni partendo da "da"
@@ -59,4 +59,11 @@ test('un video incerto prende il tema dei vicini solo se sono d’accordo e ci a
   assert.equal(daiVicini({ impronta: v(0.1, 0.9), temi: { arte: 25, storia: 20 } }, sicuri), '');
   assert.equal(daiVicini({ impronta: v(1, 0), temi: { arte: 25 } }, []), '');
   assert.equal(primo({ storia: 29, arte: 20 }), ''); assert.equal(primo({ storia: 31, arte: 20 }), 'storia');
+});
+
+test('quanti video per volta: mesi sull’anno, settimane sui periodi corti', () => {
+  assert.deepEqual(tratti([{ fa: 0 }, { fa: 3 }, { fa: 364 }], 365), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+  assert.deepEqual(tratti([{ fa: 0 }, { fa: 29 }], 30), [1, 0, 0, 0, 1]);
+  assert.equal(tratti([{ fa: 0.5 }], 1).length, 1);
+  assert.equal(spesso(52, 52), 'Ogni settimana'); assert.equal(spesso(26, 52), 'Una settimana sì e una no'); assert.equal(spesso(2, 52), 'Meno di una volta al mese');
 });

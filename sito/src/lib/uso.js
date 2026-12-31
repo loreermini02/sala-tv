@@ -20,6 +20,9 @@ export function uso(video, visioni, adesso, proposti = []) {
   return { finiti, minuti: Math.round(minuti), basta: finiti >= FINITI, quote: [...per].filter(([, o]) => o.finiti).map(([t, o]) => [t, o.finiti / finiti]).sort((a, b) => b[1] - a[1]), per, lungo };
 }
 
+// Di un canale, quanti video si sono finiti nella Sala negli ultimi 30 giorni.
+export const finitiDi = (canale, video, visioni, adesso) => video.filter((v) => v.canale === canale && v.formato !== 'short' && visioni[v.id]?.visto && (adesso - new Date(visioni[v.id].visto)) / 864e5 <= DA).length;
+
 // ─── Dove il ripiano non rispecchia quello che si guarda ───
 // Molto e Normale se se ne guarda poco, Normale e Poco se se ne guarda tanto: l'invito è a metterlo in Auto. Chi è già su Auto si adatta da solo.
 // Se in due mesi non se n'è finito nessuno, anche su Auto, forse l'interesse non c'è più: l'invito è a toglierlo. Per questo serve sapere da quanto è nella Sala (daGiorni).
