@@ -247,11 +247,14 @@ language sql stable security definer set search_path = '' as $$ select (now() at
 
 alter table public.consigli add column if not exists giorno date not null default public.oggi_sala();   -- la lista di un giorno resta quella fino a domani
 -- Le regole che guardano i temi, e un massimo di video per canale, le decide la pagina quando ha calcolato i temi. Fino ad allora un video aspetta fuori:
--- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
+-- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "regole": più d'una insieme; "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
 alter table public.filtri add column if not exists quota smallint not null default 40 check (quota between 5 and 100), drop constraint if exists filtri_campo_check;
 alter table public.filtri add constraint filtri_campo_check check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse'));
+-- Le regole stanno in gruppi. lega: come si uniscono quelle del gruppo; tra: come si uniscono i gruppi. "e": devono valere tutte; "o": ne basta una.
+alter table public.filtri add column if not exists gruppo smallint not null default 1 check (gruppo > 0),
+  add column if not exists lega text not null default 'e' check (lega in ('e', 'o')), add column if not exists tra text not null default 'o' check (tra in ('e', 'o'));
 alter table public.video add column if not exists fuori text, drop constraint if exists fuori_perche;
-alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'limite', 'superato'));
+alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'regole', 'limite', 'superato'));
 create index if not exists video_fuori on public.video (canale) where fuori is not null;
 -- Quello che YouTube dice del video, per capire il tema. categoria: il suo numero su YouTube, 0 se non lo dice; vuota: ancora da chiedere.
 alter table public.video add column if not exists parole_chiave text[], add column if not exists categoria smallint;
@@ -259,7 +262,7 @@ alter table public.consigli add column if not exists perche jsonb;   -- { simile
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 8';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 9';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);

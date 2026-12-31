@@ -1,23 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { passa, chiEntra } from '../src/lib/ingresso.js';
+import { chiEntra } from '../src/lib/ingresso.js';
 
-const R = (verso, valore, quota = 40) => ({ campo: 'interesse', verso, valore, quota }), INT = [{ tema: 'ai', forza: 2 }, { tema: 'storia', forza: 1 }];
+const INT = [{ tema: 'ai', forza: 2 }, { tema: 'storia', forza: 1 }];
 let n = 0;
 const v = (ora, temi, d = {}) => ({ id: 'v' + n++, pubblicato: '2026-12-' + ora + ':00Z', temi, fuori: 'attesa', ...d });
 const entra = (d) => chiEntra({ c: { quanti: 1, ogni: 'giorno' }, interessi: INT, fuso: 'Europe/Rome', ...d });
 
-test('include e non include: contano i temi scelti, tutti insieme', () => {
-  assert.equal(passa(R('si', 'cucina'), { cucina: 60, viaggi: 40 }), true); assert.equal(passa(R('si', 'cucina'), { cucina: 30, viaggi: 70 }), false);
-  assert.equal(passa(R('si', 'cucina,viaggi'), { cucina: 35, viaggi: 35, ai: 30 }), true); assert.equal(passa(R('no', 'cucina'), { cucina: 60, viaggi: 40 }), false);
-  assert.equal(passa(R('no', 'cucina'), { cucina: 30, viaggi: 70 }), true); assert.equal(passa(R('si', 'cucina', 70), { cucina: 60, viaggi: 40 }), false);
-});
-test('se la Sala non sa di cosa parla, o la regola è vuota, il video entra', () => {
-  assert.equal(passa(R('si', 'cucina'), { ai: 29, storia: 28, viaggi: 28, arte: 15 }), true); assert.equal(passa(R('si', 'cucina'), null), true); assert.equal(passa(R('si', ''), { ai: 100 }), true);
-});
 test('senza un massimo entra chi passa la regola, e gli altri dicono perché', () => {
   const a = v('30T08:00', { ai: 100 }), b = v('30T09:00', { storia: 100 });
-  assert.deepEqual([...entra({ c: { quanti: 0 }, attesa: [a, b], regole: [R('si', 'ai')] })].sort(), [[a.id, null], [b.id, 'interesse']].sort());
+  assert.deepEqual([...entra({ c: { quanti: 0 }, attesa: [a, b], fermi: { [b.id]: 'interesse' } })].sort(), [[a.id, null], [b.id, 'interesse']].sort());
 });
 test('con un massimo entra il più vicino agli interessi, non il primo uscito', () => {
   const a = v('30T08:00', { calcio: 100 }), b = v('30T18:00', { ai: 100 }), c = v('29T18:00', { calcio: 100 }), e = entra({ attesa: [a, b, c] });
@@ -46,6 +38,6 @@ test('senza interessi accesi vale come prima: entra il primo uscito', () => {
   const a = v('30T08:00', { calcio: 100 }), b = v('30T18:00', { ai: 100 }), e = entra({ attesa: [b, a], interessi: [] }); assert.equal(e.get(a.id), null); assert.equal(e.get(b.id), 'limite');
 });
 test('di un canale appena seguito entrano gli ultimi 5 che passano, senza guardare il massimo', () => {
-  const l = Array.from({ length: 12 }, (_, i) => v((10 + i) + 'T08:00', i === 9 || i === 0 ? { calcio: 100 } : { ai: 100 }, { fuori: 'primi' })), e = entra({ attesa: l, regole: [R('no', 'calcio')] });
+  const l = Array.from({ length: 12 }, (_, i) => v((10 + i) + 'T08:00', i === 9 || i === 0 ? { calcio: 100 } : { ai: 100 }, { fuori: 'primi' })), e = entra({ attesa: l, fermi: { [l[9].id]: 'interesse', [l[0].id]: 'interesse' } });
   assert.deepEqual(l.map((x) => e.get(x.id)), ['vecchio', 'vecchio', 'vecchio', 'vecchio', 'vecchio', 'vecchio', null, null, null, 'interesse', null, null]);
 });

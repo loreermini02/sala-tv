@@ -13,7 +13,7 @@ import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
-export const VERSIONE = 8;   // le tabelle che questa pagina si aspetta
+export const VERSIONE = 9;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
@@ -453,11 +453,11 @@ class Sala {
     // Se le percentuali non si riescono a calcolare, dopo un giorno si entra lo stesso.
     const pronto = (v) => v.temi || (senza && Date.now() - new Date(v.entrato) > 864e5), mancano = new Set(tutti.filter((v) => !pronto(v)).map((v) => v.canale)), perche = new Map();
     const inFile = new Set(this.playlist.flatMap((p) => p.ids)), tiene = window.Sala?.aggiunte.tiene || [];
+    const decisi = tutti.filter((v) => !mancano.has(v.canale)).map((v) => v.id), fermi = decisi.length ? await fai('fermati_da', { p_video: decisi }) : {};
     for (const [id, attesa] of Object.entries(Object.groupBy(tutti, (v) => v.canale))) {
       if (mancano.has(id)) continue;
       const dentro = this.video.filter((v) => v.canale === id && v.origine === 'canale').map((v) => ({ ...v, fermo: !!this.visioni[v.id] || !!v.archivio || inFile.has(v.id) || tiene.some((f) => f(v)) }));
-      const regole = this.filtri.filter((f) => f.campo === 'interesse' && (!f.canale || f.canale === id));
-      for (const [v, x] of chiEntra({ c: this.canaleDi.get(id), attesa, dentro, regole, interessi: this.forzeMie, fuso: tempo.fuso, scambi: apertura })) perche.set(x, [...(perche.get(x) || []), v]);
+      for (const [v, x] of chiEntra({ c: this.canaleDi.get(id), attesa, dentro, fermi, interessi: this.forzeMie, fuso: tempo.fuso, scambi: apertura })) perche.set(x, [...(perche.get(x) || []), v]);
     }
     for (const [x, ids] of perche) await chiedi(tab('video').update(x === null ? { tolto: false, fuori: null, entrato: new Date().toISOString() } : { tolto: true, fuori: x === 'vecchio' ? null : x }).in('id', ids));
     if (perche.size) await this.aggiorna();

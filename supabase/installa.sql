@@ -247,11 +247,14 @@ language sql stable security definer set search_path = '' as $$ select (now() at
 
 alter table public.consigli add column if not exists giorno date not null default public.oggi_sala();   -- la lista di un giorno resta quella fino a domani
 -- Le regole che guardano i temi, e un massimo di video per canale, le decide la pagina quando ha calcolato i temi. Fino ad allora un video aspetta fuori:
--- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
+-- "attesa", oppure "primi" se è tra gli ultimi di un canale appena seguito. "regole": più d'una insieme; "limite": non c'era posto; "superato": il suo posto l'ha preso uno più adatto.
 alter table public.filtri add column if not exists quota smallint not null default 40 check (quota between 5 and 100), drop constraint if exists filtri_campo_check;
 alter table public.filtri add constraint filtri_campo_check check (campo in ('titolo', 'durata', 'lingua', 'formato', 'interesse'));
+-- Le regole stanno in gruppi. lega: come si uniscono quelle del gruppo; tra: come si uniscono i gruppi. "e": devono valere tutte; "o": ne basta una.
+alter table public.filtri add column if not exists gruppo smallint not null default 1 check (gruppo > 0),
+  add column if not exists lega text not null default 'e' check (lega in ('e', 'o')), add column if not exists tra text not null default 'o' check (tra in ('e', 'o'));
 alter table public.video add column if not exists fuori text, drop constraint if exists fuori_perche;
-alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'limite', 'superato'));
+alter table public.video add constraint fuori_perche check (fuori is null or tolto and fuori in ('attesa', 'primi', 'titolo', 'durata', 'lingua', 'formato', 'interesse', 'regole', 'limite', 'superato'));
 create index if not exists video_fuori on public.video (canale) where fuori is not null;
 -- Quello che YouTube dice del video, per capire il tema. categoria: il suo numero su YouTube, 0 se non lo dice; vuota: ancora da chiedere.
 alter table public.video add column if not exists parole_chiave text[], add column if not exists categoria smallint;
@@ -259,7 +262,7 @@ alter table public.consigli add column if not exists perche jsonb;   -- { simile
 create index if not exists consigli_giorno on public.consigli (giorno);
 
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 8';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 9';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
@@ -602,16 +605,33 @@ $$ select btrim(regexp_replace(translate(lower(p), 'àáâäèéêëìíîïòó
 drop function if exists public.passa(text);
 create or replace function public.fermato_da(p_video text) returns text
 language sql stable security definer set search_path = '' as $$
-  select min(f.campo) from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
+  with r as (   -- ogni regola che dice qualcosa. Quello che non si sa del video non lo tiene fuori: vale come sì
+    select coalesce(f.canale, '') di, f.gruppo, f.lega, f.tra, f.campo, coalesce(case f.campo
+        when 'titolo' then t.si = (f.verso = 'si')
+        when 'durata' then case f.verso when 'piu' then v.durata > d.minuti * 60 else v.durata < d.minuti * 60 end
+        when 'lingua' then (v.lingua = f.valore) = (f.verso = 'si')
+        when 'formato' then (v.formato = f.valore) = (f.verso = 'si')
+        when 'interesse' then case when m.massimo >= 30 then (m.scelti >= f.quota) = (f.verso = 'si') end end, true) si
+    from public.video v join public.filtri f on f.canale is null or f.canale = v.canale
       -- Una parola corta (AI) vale solo intera, una lunga anche come inizio (stampa, stampante).
       left join lateral (select count(*) n, coalesce(bool_or(strpos(' ' || public.parole_di(v.titolo) || ' ', ' ' || p || case when length(p) <= 3 then ' ' else '' end) > 0), false) si
         from (select public.parole_di(x) p from unnest(string_to_array(f.valore, ',')) x) q where p <> '') t on f.campo = 'titolo'
-    where v.id = p_video and not coalesce(case
-      when f.campo = 'titolo' then t.n = 0 or t.si = (f.verso = 'si')
-      when f.campo = 'durata' then case when f.valore ~ '^[1-9][0-9]{0,3}$' then case f.verso when 'piu' then v.durata > f.valore::int * 60 else v.durata < f.valore::int * 60 end end
-      when f.campo = 'lingua' then (v.lingua = f.valore) = (f.verso = 'si')
-      when f.campo = 'formato' then (v.formato = f.valore) = (f.verso = 'si') end, true)
+      left join lateral (select case when f.valore ~ '^[1-9][0-9]{0,3}$' then f.valore::int end minuti) d on f.campo = 'durata'
+      -- Sotto il 30% la Sala non sa di cosa parla.
+      left join lateral (select max(e.value::int) massimo, coalesce(sum(e.value::int) filter (where e.key = any (string_to_array(f.valore, ','))), 0) scelti from jsonb_each_text(v.temi) e) m on f.campo = 'interesse'
+    where v.id = p_video and case f.campo when 'titolo' then t.n > 0 when 'durata' then d.minuti is not null else f.valore <> '' end),
+  g as (select di, gruppo, min(tra) tra, case min(lega) when 'o' then bool_or(si) else bool_and(si) end si from r group by di, gruppo),
+  i as (select di, case min(tra) when 'o' then bool_or(si) else bool_and(si) end si from g group by di)   -- quelle per tutti i canali, e quelle del canale: devono passare tutte e due
+  select case count(distinct r.campo) when 0 then null when 1 then min(r.campo) else 'regole' end
+    from r join g using (di, gruppo) join i using (di) where not i.si and not g.si and not r.si
 $$;
+-- Lo stesso per tanti video, quando la pagina ne ha calcolato i temi: { id: perché }. Chi passa non c'è.
+create or replace function public.fermati_da(p_video text[]) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.solo_io();
+  return (select coalesce(jsonb_object_agg(id, f), '{}') from (select x.id, public.fermato_da(x.id) f from public.video x where x.id = any (p_video)) y where f is not null);
+end $$;
 
 -- I video nuovi di un canale. La prima volta entrano gli ultimi 5 che passano le regole, poi solo quelli usciti da allora.
 -- Chi resta fuori si segna come tolto, col perché, così non lo si richiede ogni ora e lo si può far entrare a mano.
@@ -760,7 +780,7 @@ begin
 end $$;
 
 -- I video che ci sono su YouTube, nell'ordine in cui li dà YouTube. Non salva niente: entrano nella Sala solo con aggiungi_video.
--- Fuori le dirette in corso, e gli Short se la regola di tutti i canali non li vuole.
+-- Fuori le dirette in corso, e gli Short se la regola di tutti i canali non li vuole in nessun caso.
 create or replace function public.cerca_video(p_parole text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare trovati text[];
@@ -774,7 +794,8 @@ begin
       'pubblicato', v #>> '{snippet,publishedAt}', 'durata', public.durata_di(v), 'formato', public.formato_di(v)) order by array_position(trovati, v ->> 'id')), '[]')
     from jsonb_array_elements(public.yt('videos', jsonb_build_object('part', 'snippet,contentDetails,status,player,liveStreamingDetails', 'id', array_to_string(trovati, ','), 'maxHeight', '720', 'maxResults', '50')) -> 'items') v
     where coalesce(v #>> '{snippet,liveBroadcastContent}', 'none') = 'none' and coalesce(v #>> '{status,embeddable}', 'true') = 'true'
-      and not (public.formato_di(v) = 'short' and exists (select 1 from public.filtri where canale is null and campo = 'formato' and valore = 'short' and verso = 'no')));
+      and not (public.formato_di(v) = 'short' and exists (select 1 from public.filtri f where f.canale is null and f.campo = 'formato' and f.valore = 'short' and f.verso = 'no'
+        and not exists (select 1 from public.filtri a where a.canale is null and a.id <> f.id and case when a.gruppo = f.gruppo then f.lega else f.tra end = 'o'))));
 end $$;
 
 create or replace function public.segui_canale(p_id text) returns int
@@ -854,9 +875,9 @@ end $$;
 
 revoke execute on function public.dati_video(text[]), public.dati_canali(text[]), public.yt(text, jsonb), public.durata_di(jsonb), public.formato_di(jsonb), public.capitoli_di(text), public.lingua_di(text), public.prendi_video(text[], text), public.controlla_canale(text, boolean), public.errore_yt(text),
   public.giro_canali(), public.ricerche_oggi(), public.giro_consigli(int), public.solo_io(), public.canale_in_breve(jsonb),
-  public.parole_di(text), public.fermato_da(text), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(),
+  public.parole_di(text), public.fermato_da(text), public.fermati_da(text[]), public.titoli_mancanti(int), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(),
   public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text) from public, anon, authenticated;
-grant execute on function public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(), public.dati_video(text[]), public.dati_canali(text[]) to authenticated;
+grant execute on function public.fermati_da(text[]), public.trova_canale(text), public.cerca_canali(text), public.cerca_video(text), public.segui_canale(text), public.aggiungi_video(text), public.cerca_adesso(), public.titoli_adesso(), public.dettagli_adesso(), public.dati_video(text[]), public.dati_canali(text[]) to authenticated;
 
 select cron.schedule('sala-canali', '7 * * * *', 'select public.giro_canali()');
 select cron.schedule('sala-consigli', '22 * * * *', 'select public.giro_consigli(); select public.titoli_mancanti(60)');

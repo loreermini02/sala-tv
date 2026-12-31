@@ -105,6 +105,26 @@ update canali set quanti = 0 where seguito;
 select pg_temp.entra('interesse', 'si', 'storia,economia');
 select pg_temp.ok('una regola sull''interesse aspetta i temi', (select fuori = 'attesa' from video where id = 'aaaaaaaaa07') and (select quota = 40 from filtri));
 select pg_temp.ok('una regola sull''interesse senza temi scelti non ferma nessuno', pg_temp.entra('interesse', 'si', ''));
+-- Gruppi di regole. Ogni regola: [campo, verso, valore, gruppo, lega, tra, "tutti" se vale per ogni canale]. Restituisce perché a07 resta fuori, o "entra".
+create function pg_temp.regole(r jsonb, i jsonb default null) returns text language plpgsql as $$ begin
+  delete from filtri; update video set tolto = false, fuori = null, temi = i where id = 'aaaaaaaaa07';
+  insert into filtri (campo, verso, valore, gruppo, lega, tra, canale) select x ->> 0, x ->> 1, x ->> 2, (x ->> 3)::int, x ->> 4, x ->> 5, case when x ->> 6 is null then 'UCaaaaaaaaaaaaaaaaaaaaaa' end from jsonb_array_elements(r) x;
+  return coalesce(fermato_da('aaaaaaaaa07'), 'entra'); end $$;
+select pg_temp.ok('e: devono valere tutte', pg_temp.regole('[["titolo","si","titolo",1,"e","o"],["durata","piu","63",1,"e","o"]]') = 'durata' and pg_temp.regole('[["titolo","si","titolo",1,"e","o"],["durata","piu","60",1,"e","o"]]') = 'entra');
+select pg_temp.ok('oppure: ne basta una', pg_temp.regole('[["titolo","si","altro",1,"o","e"],["durata","piu","60",1,"o","e"]]') = 'entra' and pg_temp.regole('[["titolo","si","altro",1,"o","e"],["durata","piu","63",1,"o","e"]]') = 'regole');
+select pg_temp.ok('due in "e", oppure un''altra', pg_temp.regole('[["titolo","si","titolo",1,"e","o"],["durata","piu","63",1,"e","o"],["lingua","si","it",2,"e","o"]]') = 'entra' and pg_temp.regole('[["titolo","si","titolo",1,"e","o"],["durata","piu","60",1,"e","o"],["lingua","si","en",2,"e","o"]]') = 'entra'
+  and pg_temp.regole('[["titolo","si","titolo",1,"e","o"],["durata","piu","63",1,"e","o"],["lingua","si","en",2,"e","o"]]') = 'regole');
+select pg_temp.ok('due in "oppure", e un''altra', pg_temp.regole('[["titolo","si","altro",1,"o","e"],["durata","piu","60",1,"o","e"],["lingua","si","en",2,"e","e"]]') = 'lingua' and pg_temp.regole('[["titolo","si","altro",1,"o","e"],["durata","piu","60",1,"o","e"],["lingua","si","it",2,"e","e"]]') = 'entra');
+select pg_temp.ok('le regole per tutti i canali valgono in più', pg_temp.regole('[["lingua","si","en",1,"e","o","tutti"],["titolo","si","titolo",1,"o","o"],["durata","piu","63",1,"o","o"]]') = 'lingua');
+select pg_temp.ok('una regola vuota non conta, nemmeno con "oppure"', pg_temp.regole('[["titolo","si"," , ",1,"o","o"],["durata","piu","63",1,"o","o"]]') = 'durata' and pg_temp.regole('[["interesse","si","",1,"e","o"],["durata","piu","63",2,"e","o"]]') = 'durata');
+select pg_temp.ok('interesse: include e non include, contano i temi scelti insieme', pg_temp.regole('[["interesse","si","storia",1,"e","o"]]', '{"storia": 60, "economia": 40}') = 'entra' and pg_temp.regole('[["interesse","si","storia",1,"e","o"]]', '{"storia": 30, "economia": 70}') = 'interesse'
+  and pg_temp.regole('[["interesse","si","storia,arte",1,"e","o"]]', '{"storia": 35, "arte": 35, "economia": 30}') = 'entra' and pg_temp.regole('[["interesse","no","storia",1,"e","o"]]', '{"storia": 60, "economia": 40}') = 'interesse');
+select pg_temp.ok('se la Sala non sa di cosa parla, l''interesse non lo ferma', pg_temp.regole('[["interesse","si","storia",1,"e","o"]]') = 'entra' and pg_temp.regole('[["interesse","si","storia",1,"e","o"]]', '{"economia": 29, "arte": 28, "viaggi": 28, "cucina": 15}') = 'entra'
+  and pg_temp.regole('[["interesse","si","storia",1,"e","o"],["durata","piu","63",1,"e","o"]]') = 'durata' and pg_temp.regole('[["interesse","si","storia",1,"o","o"],["durata","piu","63",1,"o","o"]]') = 'entra');
+select pg_temp.regole('[["interesse","si","storia",1,"e","o"]]', '{"economia": 100}'); set role authenticated;
+select pg_temp.ok('la pagina chiede chi resta fuori', fermati_da('{aaaaaaaaa07,nonesisteee}') = '{"aaaaaaaaa07": "interesse"}'); reset role;
+select pg_temp.regole('[["formato","no","short",1,"o","o","tutti"],["titolo","si","brevi",1,"o","o","tutti"]]'); set role authenticated;
+select pg_temp.ok('Short esclusi solo in certi casi: cercando si trovano', (select bool_or(x ->> 'formato' = 'short') from jsonb_array_elements(cerca_video('brevi')) x)); reset role;
 select pg_temp.rifiuta('chi è fuori è anche tolto', $$update video set fuori = 'limite' where id = 'aaaaaaaaa07'$$, 'fuori_perche');
 delete from filtri; delete from video where canale = 'UCaaaaaaaaaaaaaaaaaaaaaa'; insert into filtri (campo, verso, valore) values ('interesse', 'no', 'storia');
 select controlla_canale('UCaaaaaaaaaaaaaaaaaaaaaa', true);

@@ -7,7 +7,7 @@
   let video = $state.raw([]), errore = $state(false);
   const PERCHE = { titolo: () => 'Fermato dalla regola sul titolo', durata: () => 'Fermato dalla regola sulla durata', lingua: () => 'Fermato dalla regola sulla lingua', formato: (v) => v.formato === 'short' ? 'È uno Short' : 'Fermato dalla regola sul formato',
     interesse: (v) => { const [t, q] = Object.entries(v.temi || {}).sort((a, b) => b[1] - a[1])[0] || []; return 'Fermato dalla regola sull’interesse' + (t ? ': parla di ' + minuscola(sala.temaDi.get(t)?.nome || '') + ' al ' + q + '%' : ''); },
-    limite: () => 'Oltre il massimo: ce n’erano di più vicini ai tuoi interessi', superato: () => 'Il suo posto l’ha preso uno più vicino ai tuoi interessi' };
+    regole: () => 'Non passa le tue regole', limite: () => 'Oltre il massimo: ce n’erano di più vicini ai tuoi interessi', superato: () => 'Il suo posto l’ha preso uno più vicino ai tuoi interessi' };
   const attesa = (v) => v.fuori === 'attesa' || v.fuori === 'primi';
   // Si rilegge quando i dati della Sala cambiano: un video può essere entrato, o rimasto fuori.
   $effect(() => { sala.canali; sala.fermati(canale).then((l) => { video = l; errore = false; }, () => { errore = true; }); });
