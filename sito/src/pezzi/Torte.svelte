@@ -6,7 +6,7 @@
   // Le stesse parti, viste una accanto all'altra: ogni torta divide i temi nello stesso ordine e con gli stessi colori: uno per gruppo, e dentro il gruppo una sfumatura per tema.
   // Passando su un tema lo si vede in tutte: al centro c'è quanto pesa in ognuna. Un clic lo tiene.
   import { GRIGIO, GRUPPI } from '../lib/colori.js';
-  // torte: { id, titolo, corto, sotto, dentro, quote: Map(tema, parte), piccoli, vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
+  // torte: { id, titolo, corto, dove, sotto, dentro, quote: Map(tema, parte), piccoli, vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
   // piccoli: i temi che in quella torta non hanno una fetta loro. Si sommano in «Altri temi», insieme ai video dal tema incerto.
   let { torte, temi, tinta } = $props();
   const R = 92, DENTRO = 60, ALTRI = { id: '', nome: 'Altri temi', gruppo: '' };
@@ -38,11 +38,13 @@
   let colonne = $derived.by(() => {
     const fetta = (x, id) => x.fette.find((t) => t.id === id)?.q || 0;
     // parti: quanto è la fetta. q: quanto pesa davvero, anche se sta dentro «Altri temi».
-    const blocchi = [...gruppi, ''].map((g) => ({ gruppo: g, temi: [...ordine, ALTRI].filter((t) => t.gruppo === g && viste.some((x) => fetta(x, t.id))).map((t) => ({ ...t, parti: viste.map((x) => fetta(x, t.id)), q: viste.map((x) => t.id ? x.quote.get(t.id) || 0 : fetta(x, '')) })) })).filter((b) => b.temi.length);
+    const blocchi = gruppi.map((g) => ({ gruppo: g, temi: ordine.filter((t) => t.gruppo === g && viste.some((x) => fetta(x, t.id))).map((t) => ({ ...t, parti: viste.map((x) => fetta(x, t.id)), q: viste.map((x) => x.quote.get(t.id) || 0) })) })).filter((b) => b.temi.length);
     const alto = (b) => b.temi.length + 1.4, tutto = blocchi.reduce((a, b) => a + alto(b), 0), due = [[], []]; let fin = 0;
     for (const b of blocchi) { due[fin + alto(b) / 2 <= tutto / 2 ? 0 : 1].push(b); fin += alto(b); }
     return due.filter((c) => c.length);
   });
+  // «Altri temi» non è di nessun gruppo: sta da solo, al centro sotto le due colonne.
+  let resto = $derived(viste.map((x) => ({ q: x.fette.find((t) => !t.id)?.q, dove: x.dove })).filter((x) => x.q));
   const cifra = (q) => q ? parte(q).replace('meno dell’1%', '<1%') : '–';
   const nome = (id) => id === '' ? ALTRI.nome : temi.find((t) => t.id === id)?.nome;
   const tieni = (id) => { fermo = fermo === id ? null : id; };
@@ -65,10 +67,14 @@
   <div class="colonne">{#each colonne as c, n (n)}<table>
     <thead><tr><td></td>{#each torte as x (x.id)}<th scope="col">{x.corto}</th>{/each}</tr></thead>
     {#each c as b (b.gruppo)}<tbody>
-      {#if b.gruppo}<tr class="gruppo"><th scope="row">{b.gruppo}</th>{#each torte as x, i (x.id)}<td>{cifra(b.temi.reduce((a, t) => a + t.parti[i], 0))}</td>{/each}</tr>{/if}
-      {#each b.temi as t (t.id)}<tr class={['tema', { via: su !== null && su !== t.id && !(su === '' && dentro(t.id)), su: su === t.id }]} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }}><th scope="row"><button aria-pressed={fermo === t.id} onclick={() => tieni(t.id)}><i style:background={t.id ? tinta(t.id) : GRIGIO}></i><span class="nome">{t.nome}{#if !t.id && altri.length}<small>{altri.join(', ')}</small>{/if}</span></button></th>{#each t.q as q, i (i)}<td class={{ niente: !t.parti[i] }} title={q && !t.parti[i] ? 'Nella torta è dentro «Altri temi»' : undefined}>{cifra(q)}</td>{/each}</tr>{/each}
+      <tr class="gruppo"><th scope="row">{b.gruppo}</th>{#each torte as x, i (x.id)}<td>{cifra(b.temi.reduce((a, t) => a + t.parti[i], 0))}</td>{/each}</tr>
+      {#each b.temi as t (t.id)}<tr class={['tema', { via: su !== null && su !== t.id && !(su === '' && dentro(t.id)), su: su === t.id }]} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }}><th scope="row"><button aria-pressed={fermo === t.id} onclick={() => tieni(t.id)}><i style:background={tinta(t.id)}></i><span class="nome">{t.nome}</span></button></th>{#each t.q as q, i (i)}<td class={{ niente: !t.parti[i] }} title={q && !t.parti[i] ? 'Nella torta è dentro «Altri temi»' : undefined}>{cifra(q)}</td>{/each}</tr>{/each}
     </tbody>{/each}
   </table>{/each}</div>
+  {#if resto.length}<button class={['altri', { via: su !== null && su !== '' && !dentro(su), su: su === '' }]} aria-pressed={fermo === ''} onpointerenter={() => { sopra = ''; }} onpointerleave={() => { sopra = null; }} onclick={() => tieni('')}>
+    <span class="capo"><i style:background={GRIGIO}></i>{ALTRI.nome}{#each resto as x (x.dove)}<span><b>{parte(x.q)}</b> {x.dove}</span>{/each}</span>
+    {#if altri.length}<small>{altri.join(', ')}</small>{/if}
+  </button>{/if}
 </div>
 <style>
   .casa { margin-bottom: 30px; }
@@ -90,12 +96,15 @@
   thead th { font-size: 13px; color: var(--tenue); }
   .gruppo > * { border-bottom: 1px solid var(--riga); padding-top: 12px; padding-bottom: 3px; font-size: 13px; font-weight: 600; color: var(--tenue); }
   .tema { transition: opacity .15s; }
-  tbody:not(:has(.gruppo))::before { content: ''; display: block; height: 12px; }
   .tema td { font-weight: 600; }
   .tema .niente { font-weight: 400; color: var(--tenue); }
   .tema.via { opacity: .45; }
   .tema.su { background: var(--riquadro); }
-  small { display: block; padding: 1px 0 4px; font-size: 13px; line-height: 1.3; white-space: normal; color: var(--tenue); }
+  .altri { display: block; width: fit-content; max-width: 720px; margin: 16px auto 0; border-radius: 12px; padding: 8px 18px 10px; font-size: 15px; text-align: center; transition: opacity .15s; }
+  .altri.via { opacity: .45; }
+  .altri.su { background: var(--riquadro); }
+  .capo { display: flex; align-items: center; justify-content: center; gap: 9px; }
+  small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: var(--tenue); }
   .tema button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; font-size: 15px; text-align: left; }
   .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   i { flex: none; width: 11px; height: 11px; border-radius: 50%; }

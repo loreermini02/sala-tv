@@ -38,9 +38,9 @@
   // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani.
   // Su YouTube i temi sotto il 3% si sommano in «Altri temi», come il ripiano; restano comunque i primi quattro. Nella Sala e in quello che si vorrebbe ci sono tutti.
   let piccoli = $derived(new Set(quote.slice(4).filter(([, q]) => q < ENTRA).map(([t]) => t)));
-  let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Dai canali a cui torni', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
-    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', dentro: conta(sala.uso.finiti, 'video', 'video'), sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
-    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
+  let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dove: 'su YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Dai canali a cui torni', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
+    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', dove: 'nella Sala', dentro: conta(sala.uso.finiti, 'video', 'video'), sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
+    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dove: 'di quello che vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
   let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   function salva() { analisi.salva(); sala.avverti('Salvato nella Sala.'); }
