@@ -4,13 +4,15 @@
   import { aGruppi } from '../lib/gruppi.js';
   import { LINGUE } from '../lib/testi.js';
   import Icona from './Icona.svelte';
+  import Parole from './Parole.svelte';
   import SceltaTemi from './SceltaTemi.svelte';
-  let { canale = null } = $props();
+  // generali: le regole per tutti i canali, a parole; apriGenerali le mostra.
+  let { canale = null, generali = '', apriGenerali } = $props();
   const CAMPI = { titolo: ['Titolo', [['si', 'contiene'], ['no', 'non contiene']], ''], durata: ['Durata', [['piu', 'più di'], ['meno', 'meno di']], '10'], lingua: ['Lingua', [['si', 'è'], ['no', 'non è']], 'it'], formato: ['Formato', [['no', 'non è'], ['si', 'è']], 'short'], interesse: ['Interesse', [['si', 'include'], ['no', 'non include']], ''] };
   const FORMATI = [['short', 'Short'], ['diretta', 'diretta'], ['video', 'video normale']], PERIODI = [['giorno', 'al giorno'], ['settimana', 'a settimana'], ['mese', 'al mese']];
   let c = $derived(sala.canaleDi.get(canale)), regole = $derived(sala.filtri.filter((f) => (f.canale || null) === canale));
   let cursore = $derived(c?.quanti || 21);
-  let insieme = $derived(aGruppi(regole)), tanti = $derived(insieme.gruppi.length > 1), generali = $derived(canale && sala.filtri.some((f) => !f.canale));
+  let insieme = $derived(aGruppi(regole)), tanti = $derived(insieme.gruppi.length > 1);
   const cambia = (r, d) => sala.filtro({ ...r, ...d });
 </script>
 <div class="riquadro">
@@ -30,9 +32,9 @@
       {/each}
       <button class="tasto vuoto" onclick={() => sala.altraRegola(canale, g.n)}><Icona nome="piu" lato={16} spesso={2.6} />Regola</button>
     </div>
-  {:else}<p class="nota">{canale ? 'Entrano tutti, tranne quelli fermati dalle regole per tutti i canali.' : 'Nessuna regola: entrano tutti.'}</p>{/each}
+  {:else}<p class="nota">{canale ? 'Nessuna regola solo per questo canale.' : 'Nessuna regola: entrano tutti.'}</p>{/each}
   <button class="tasto vuoto" onclick={() => sala.altraRegola(canale)}><Icona nome="piu" lato={16} spesso={2.6} />{regole.length ? 'Gruppo di regole' : 'Regola'}</button>
-  {#if generali && regole.length}<p class="nota">Devono passare anche le regole per tutti i canali.</p>{/if}
+  {#if generali}<p class="nota">In più valgono le regole per tutti i canali: {generali}. <button class="link" onclick={apriGenerali}>Cambiale</button></p>{/if}
   {#if regole.some((r) => r.campo === 'interesse')}<p class="nota">Con più temi si sommano le percentuali. Se la Sala non capisce di cosa parla un video, lo fa entrare.</p>{/if}
   <p class="nota">Valgono per i video che arrivano da adesso. Quelli già nella Sala restano.</p>
 </div>
@@ -46,7 +48,7 @@
       <div class="fila">
         <select aria-label="Che cosa guardare" value={r.campo} onchange={(e) => { const k = e.currentTarget.value; cambia(r, { campo: k, verso: CAMPI[k][1][0][0], valore: CAMPI[k][2] }); }}>{#each Object.entries(CAMPI) as [k, [nome]] (k)}<option value={k}>{nome}</option>{/each}</select>
         <div class="gruppo" role="group" aria-label="Condizione">{#each CAMPI[r.campo][1] as [k, nome] (k)}<button aria-pressed={r.verso === k} onclick={() => cambia(r, { verso: k })}>{nome}</button>{/each}</div>
-        {#if r.campo === 'titolo'}<input class="parole" value={r.valore} aria-label="Parole, separate da una virgola" placeholder="Parole, separate da virgola" onchange={(e) => cambia(r, { valore: e.currentTarget.value.trim() })}>
+        {#if r.campo === 'titolo'}<Parole parole={r.valore.split(',').map((x) => x.trim()).filter(Boolean)} cambia={(l) => cambia(r, { valore: l.join(', ') })} />
         {:else if r.campo === 'durata'}<label class="fila"><input class="minuti" type="number" min="1" max="999" value={r.valore} aria-label="Minuti" onchange={(e) => cambia(r, { valore: String(Math.min(999, Math.max(1, Math.round(+e.currentTarget.value) || 1))) })}>min</label>
         {:else if r.campo === 'interesse'}<SceltaTemi scelti={r.valore.split(',').filter(Boolean)} cambia={(l) => cambia(r, { valore: l.join(',') })} />
           <label class="fila">almeno <input class="minuti" type="number" min="5" max="100" step="5" value={r.quota ?? 40} aria-label="Percentuale minima" onchange={(e) => { const q = Math.min(100, Math.max(5, Math.round(+e.currentTarget.value) || 40)); e.currentTarget.value = q; cambia(r, { quota: q }); }}>%</label>
@@ -68,9 +70,9 @@
   .unione .gruppo button { min-height: 32px; padding: 0 14px; }
   .unione + .gruppone { margin-top: 0; }
   .parola { padding-left: 14px; font-size: 15px; font-weight: 700; color: var(--prugna3); }
-  .regola > .fila { flex: 1; min-width: 0; }
-  select, .parole, .minuti { height: 44px; border: 1px solid var(--bordo); border-radius: 10px; padding: 0 10px; background: #fff; }
-  .parole { flex: 1 1 200px; min-width: 0; }
+  .regola > .fila { flex: 1; min-width: 0; align-items: flex-start; }   /* se le parole vanno a capo, il resto resta in cima */
+  .regola label { min-height: 44px; }
+  select, .minuti { height: 44px; border: 1px solid var(--bordo); border-radius: 10px; padding: 0 10px; background: #fff; }
   .minuti { width: 72px; text-align: center; font-weight: 700; }
   .gruppo { display: inline-flex; border: 1px solid var(--bordo); border-radius: 10px; overflow: hidden; background: #fff; }
   .gruppo button { min-height: 42px; padding: 0 12px; font-size: 15px; font-weight: 600; }

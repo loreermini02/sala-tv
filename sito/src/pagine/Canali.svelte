@@ -3,6 +3,7 @@
   import { rotta, vai } from '../lib/rotta.svelte.js';
   import { piano, conta, elenco, minuscola, LINGUE } from '../lib/testi.js';
   import { aParole } from '../lib/gruppi.js';
+  import { tick } from 'svelte';
   import { apre } from '../lib/moto.js';
   import Icona from '../pezzi/Icona.svelte';
   import Logo from '../pezzi/Logo.svelte';
@@ -18,7 +19,10 @@
   const detta = (r) => r.campo === 'titolo' ? (r.valore ? 'titolo ' + (r.verso === 'si' ? 'con ' : 'senza ') + r.valore.split(',').map((x) => x.trim()).filter(Boolean).join(' o ') : '') : r.campo === 'durata' ? (r.verso === 'piu' ? 'più di ' : 'meno di ') + r.valore + ' min'
     : r.campo === 'interesse' ? (r.valore ? (r.verso === 'si' ? 'solo su ' : 'niente su ') + elenco(r.valore.split(',').map((t) => minuscola(sala.temaDi.get(t)?.nome || t))) : '')
     : r.campo === 'lingua' ? (r.verso === 'si' ? 'solo in ' : 'non in ') + (LINGUE[r.valore] || r.valore) : (r.verso === 'si' ? 'solo ' : 'niente ') + PLURALE[r.valore];
-  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', aParole(sala.filtri.filter((f) => (f.canale || null) === id), detta)].filter(Boolean).join(', ').replace(/^\(?./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
+  const regoleDi = (id) => aParole(sala.filtri.filter((f) => (f.canale || null) === id), detta);
+  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', regoleDi(id)].filter(Boolean).join(', ').replace(/^\(?./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
+  let generali = $state();
+  async function apriGenerali() { aperto = 'tutti'; await tick(); generali?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 </script>
 {#if rotta.id === 'importa'}<div class="pagina entra"><a class="torna" href="#/canali"><Icona nome="sinistra" lato={18} />Canali</a><Importa fatto={() => vai('canali')} /></div>
 {:else}<div class="pagina entra">
@@ -28,21 +32,21 @@
   <CercaCanale bind:testo />
   {#if sala.seguiti.length}
     {#if testo.trim() && miei.length}<h2>Li segui già</h2>{/if}
-    {#if !testo.trim()}{@render voce(null, null)}{/if}
+    {#if !testo.trim()}{@render voce(null, null)}<h2>I tuoi canali</h2>{/if}
     {#each miei as c (c.id)}{@render voce(c.id, c)}{/each}
   {:else if !testo}<p class="nota">Non segui ancora nessun canale. Cercane uno qui sopra: entrano subito i suoi ultimi 5 video, poi i prossimi.</p>{/if}
 </div>{/if}
 {#snippet voce(id, c)}
-  <div class={['voce', { spento: c && !c.attivo }]}>
+  <div class={['voce', { spento: c && !c.attivo, generali: !c }]} {@attach (e) => { if (!c) generali = e; }}>
     <div class="riga">
       {#if c}<a href="#/canale/{id}" tabindex="-1" aria-hidden="true"><Logo {c} /></a>{:else}<span class="tutti"><Icona nome="tutti" lato={20} pieno /></span>{/if}
       <div class="chi">
-        {#if c}<a class="nome" href="#/canale/{id}">{c.nome}</a> <span class="n">{conta(quanti[id]?.length || 0)}</span>{:else}<span class="nome">Tutti i canali</span>{/if}
+        {#if c}<a class="nome" href="#/canale/{id}">{c.nome}</a> <span class="n">{conta(quanti[id]?.length || 0)}</span>{:else}<h2 class="nome">Regole per tutti i canali</h2><p>Valgono per ogni canale che segui, oltre alle regole che dai a uno solo.</p>{/if}
         <button class="regole nota" aria-expanded={aperto === (id || 'tutti')} aria-label="Regole di {c ? c.nome : 'tutti i canali'}" onclick={() => { aperto = aperto === (id || 'tutti') ? null : id || 'tutti'; }}>{c?.arriva ? 'Arrivano gli ultimi 5 video…' : c?.problema === 'vuoto' ? 'Non trovo più i suoi video su YouTube' : nota(id, c)}<Icona nome={aperto === (id || 'tutti') ? 'su' : 'giu'} lato={14} spesso={3} /></button>
       </div>
       {#if c}<Interruttore si={c.attivo} cambia={(si) => sala.canale(id, { attivo: si })} testo="Fai entrare i video nuovi di {c.nome}" nascosto />{/if}
     </div>
-    {#if aperto === (id || 'tutti')}<div transition:apre><Regole canale={id} />{#if c}<button class="link via" onclick={() => sala.nonSeguire(c)}>Non seguire più {c.nome}</button>{/if}</div>{/if}
+    {#if aperto === (id || 'tutti')}<div transition:apre><Regole canale={id} generali={id && regoleDi(null)} {apriGenerali} />{#if c}<button class="link via" onclick={() => sala.nonSeguire(c)}>Non seguire più {c.nome}</button>{/if}</div>{/if}
   </div>
 {/snippet}
 <style>
@@ -53,6 +57,13 @@
   p { padding: 8px 0 20px; color: var(--tenue); }
   h2 { font-size: 20px; padding-bottom: 10px; }
   .voce { border-top: 1px solid var(--riga); padding: 6px 0; }
+  .generali { border: 0; border-radius: 16px; background: var(--riquadro); padding: 16px; margin-bottom: 28px; }
+  .generali .riga { align-items: flex-start; }
+  .generali .tutti { background: #fff; }
+  .generali h2, .generali .chi p { padding: 0; }
+  .generali .chi p { margin: 4px 0; }
+  .generali .regole { font-weight: 600; color: var(--prugna3); }
+  .generali :global(.riquadro) { margin: 10px 0 0; border-top: 1px solid var(--riga); border-radius: 0; padding: 16px 0 0; }
   .riga { display: flex; align-items: center; gap: 12px; min-height: 60px; }
   .spento :global(img), .spento .nome { opacity: .55; }
   .tutti { flex: none; width: 44px; height: 44px; border-radius: 22px; background: var(--riquadro); color: var(--prugna3); display: flex; align-items: center; justify-content: center; }
