@@ -5,7 +5,7 @@
   import { perTema } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
   import { DETTI } from '../lib/rete.js';
-  import { tintaDi } from '../lib/colori.js';
+  import { GRIGIO, sfumature } from '../lib/colori.js';
   import { DA, fuoriPosto, parteVoluta } from '../lib/uso.js';
   import { conta, elenco } from '../lib/testi.js';
   import CanaliVisti from './CanaliVisti.svelte';
@@ -25,16 +25,20 @@
   // Due misure che non si sommano: i video finiti nella Sala, che si aggiorna da sola, e quelli aperti su YouTube prima, fermi alla data del file.
   // Quella della Sala è la principale appena ci sono abbastanza video; nella guida si parte da YouTube.
   let nellaSala = $derived(!solo && sala.uso.basta), youtube = $derived(analisi.pronti), quoteSala = $derived(new Map(sala.uso.quote));
-  const tinta = (t) => tintaDi(sala.temaDi.get(t)?.gruppo);
+  // L'ordine dei temi viene da quanto si guardano in tutto l'anno e nella Sala, così cambiando periodo o spostandoli sui ripiani non saltano e non cambiano colore.
+  let anno = $derived(new Map(perTema(analisi.video))), ordine = $derived.by(() => {
+    const p = (t) => (anno.get(t.id) || 0) + (quoteSala.get(t.id) || 0);
+    return sala.temi.filter((t) => p(t) || t.id in analisi.ripiani).sort((a, b) => p(b) - p(a));
+  });
+  let tinte = $derived(sfumature(ordine)); const tinta = (t) => tinte.get(t) || GRIGIO;
   // I temi sotto l'1% non contano nelle percentuali, tranne quelli già nella Sala.
   let nel = $derived(analisi.neiTemi(analisi.nel).filter((v) => !analisi.temi.piccoli.has(v.tema) || v.tema in analisi.ripiani)), quote = $derived(perTema(nel)), quota = $derived(new Map(quote));
   // y: su YouTube, s: nella Sala; a parole, vuote se non si sanno.
   let temi = $derived(Object.keys(analisi.ripiani).map((t) => ({ id: t, nome: nome(t), q: quota.get(t) || 0, s: quoteSala.get(t) || 0, y: youtube ? parte(quota.get(t)) : '', qui: nellaSala ? parte(quoteSala.get(t)) : '', tinta: tinta(t) })).sort((a, b) => (nellaSala ? b.s - a.s : 0) || b.q - a.q));
-  // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani. L'ordine dei temi viene da quanto si guardano, così spostandoli sui ripiani non saltano.
-  let torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', sotto: 'Dai canali a cui torni', quote: quota, vuota: 'In questo periodo non hai aperto video.' },
-    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
-    { id: 'vorresti', titolo: 'Quello che vorresti', sotto: 'Dai ripiani qui sotto', quote: parteVoluta(analisi.ripiani, sala.forzeDi), vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
-  let ordine = $derived([...sala.temi].sort((a, b) => ((quota.get(b.id) || 0) + (quoteSala.get(b.id) || 0)) - ((quota.get(a.id) || 0) + (quoteSala.get(a.id) || 0))));
+  // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani.
+  let torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', sotto: 'Dai canali a cui torni', quote: quota, vuota: 'In questo periodo non hai aperto video.' },
+    nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
+    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', sotto: 'Dai ripiani qui sotto', quote: parteVoluta(analisi.ripiani, sala.forzeDi), vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
   let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   function salva() { analisi.salva(); sala.avverti('Salvato nella Sala.'); }
@@ -42,14 +46,14 @@
 {#snippet ripiani()}
   <div class="testa"><h3>Quanto ti interessa ogni tema?</h3><button class="tasto" onclick={() => { scelgo = true; }}><Icona nome="piu" lato={18} spesso={2.4} />Aggiungi un tema</button></div>
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più, con × li rimuovi.{solo ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
-  <div class="nota chiave"><span><Lampada tinta="var(--prugna3)" />Suggeriti accesi: arrivano anche video di canali che non segui</span><span><Lampada spenta />Suggeriti spenti</span><span>Clicca sulla lampadina per cambiare</span></div>
+  <div class="nota chiave"><span><Lampada />Suggeriti accesi: arrivano anche video di canali che non segui</span><span><Lampada spenta />Suggeriti spenti</span><span>Clicca sulla lampadina per cambiare</span></div>
   <Ripiani {temi} {segni} />
 {/snippet}
 {#if solo !== 'canali'}<section>
   <div class="carta">
-    {#if !analisi.c}{#if nellaSala}<Torte {torte} temi={ordine} />{/if}{@render ripiani()}
+    {#if !analisi.c}{#if nellaSala}<Torte {torte} temi={ordine} {tinta} />{/if}{@render ripiani()}
     {:else if analisi.pronti}
-      <Torte {torte} temi={ordine} />
+      <Torte {torte} temi={ordine} {tinta} />
       {@render ripiani()}
     {:else}
       {#if conti.fase === 'errore'}<div class="errore" role="alert">{PERCHE[conti.perche] || PERCHE.modello}<div><button class="tasto bianco" onclick={() => analisi.riconosci()}>Riprova</button></div></div>

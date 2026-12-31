@@ -3,16 +3,15 @@
   export const parte = (q) => !q ? '0%' : q < 0.01 ? 'meno dell’1%' : q >= 0.025 && q < 0.03 ? (Math.floor(q * 1000) / 10).toLocaleString('it') + '%' : Math.round(q * 100) + '%';
 </script>
 <script>
-  // Le stesse parti, viste una accanto all'altra: ogni torta divide i temi nello stesso ordine e con gli stessi colori, uno per gruppo.
+  // Le stesse parti, viste una accanto all'altra: ogni torta divide i temi nello stesso ordine e con gli stessi colori: uno per gruppo, e dentro il gruppo una sfumatura per tema.
   // Passando su un tema lo si vede in tutte: al centro c'è quanto pesa in ognuna. Un clic lo tiene.
-  import { GRIGIO, GRUPPI, tintaDi } from '../lib/colori.js';
+  import { GRIGIO, GRUPPI } from '../lib/colori.js';
   // torte: { id, titolo, sotto, quote: Map(tema, parte), vuota }. temi: { id, nome, gruppo }, nell'ordine in cui vanno messi dentro il gruppo.
-  let { torte, temi } = $props();
-  const R = 92, DENTRO = 60, PRIMI = 4, INCERTO = { id: '', nome: 'Tema incerto', gruppo: '' };
+  let { torte, temi, tinta } = $props();
+  const R = 92, DENTRO = 60, INCERTO = { id: '', nome: 'Tema incerto', gruppo: '' };
   let sopra = $state(null), fermo = $state(null), casa = $state();
   let su = $derived(sopra ?? fermo), gruppi = Object.keys(GRUPPI);
   let ordine = $derived([...temi].sort((a, b) => gruppi.indexOf(a.gruppo) - gruppi.indexOf(b.gruppo)));   // dentro il gruppo resta l'ordine di chi chiama
-  let usati = $derived(gruppi.filter((g) => ordine.some((t) => t.gruppo === g && torte.some((x) => x.quote.get(t.id)))));
   const p = (a, r) => (Math.cos(a) * r).toFixed(2) + ' ' + (Math.sin(a) * r).toFixed(2);
   function anello(da, q) {
     const a = 2 * Math.PI * da - Math.PI / 2, b = a + 2 * Math.PI * Math.min(q, .9999), g = q > .5 ? 1 : 0;
@@ -26,8 +25,17 @@
       const s = l.length > 1 ? Math.min(.004, t.q / 4) : 0, a = l.at(i - 1).gruppo !== t.gruppo ? s : 0, b = l[(i + 1) % l.length].gruppo !== t.gruppo ? s : 0;
       const d = anello(da + a, t.q - a - b); da += t.q; return { ...t, d };
     });
-    return { ...x, fette, primi: l.filter((t) => t.id).sort((a, b) => b.q - a.q).slice(0, PRIMI) };
+    return { ...x, fette };
   }));
+  // Sotto, ogni tema una volta sola con quanto pesa in ogni torta. In due colonne, più o meno lunghe uguali.
+  let colonne = $derived.by(() => {
+    const quanti = (x, id) => x.fette.find((t) => t.id === id)?.q || 0;
+    const blocchi = [...gruppi, ''].map((g) => ({ gruppo: g, temi: [...ordine, INCERTO].filter((t) => t.gruppo === g && viste.some((x) => quanti(x, t.id))).map((t) => ({ ...t, q: viste.map((x) => quanti(x, t.id)) })) })).filter((b) => b.temi.length);
+    const alto = (b) => b.temi.length + 1.4, tutto = blocchi.reduce((a, b) => a + alto(b), 0), due = [[], []]; let fin = 0;
+    for (const b of blocchi) { due[fin + alto(b) / 2 <= tutto / 2 ? 0 : 1].push(b); fin += alto(b); }
+    return due.filter((c) => c.length);
+  });
+  const cifra = (q) => q ? parte(q).replace('meno dell’1%', '<1%') : '–';
   const nome = (id) => id === '' ? INCERTO.nome : temi.find((t) => t.id === id)?.nome;
   const tieni = (id) => { fermo = fermo === id ? null : id; };
 </script>
@@ -40,14 +48,19 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="tonda" onpointerleave={() => { sopra = null; }}>
           <svg viewBox="-100 -100 200 200" role="img" aria-label={x.fette.map((t) => t.nome + ' ' + parte(t.q)).join(', ')}>
-            {#each x.fette as t (t.id)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><path d={t.d} fill={tintaDi(t.gruppo)} class={{ via: su !== null && su !== t.id }} data-fetta={t.id} onpointerenter={() => { sopra = t.id; }} onclick={() => tieni(t.id)} />{/each}
+            {#each x.fette as t (t.id)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><path d={t.d} fill={t.id ? tinta(t.id) : GRIGIO} class={{ via: su !== null && su !== t.id }} data-fetta={t.id} onpointerenter={() => { sopra = t.id; }} onclick={() => tieni(t.id)} />{/each}
           </svg>
           <div class="centro" aria-hidden="true">{#if su !== null}<span>{nome(su)}</span><strong>{parte(q)}</strong>{:else}<span>{x.fette.filter((t) => t.id).length === 1 ? '1 tema' : x.fette.filter((t) => t.id).length + ' temi'}</span>{/if}</div>
         </div>
-        <ul>{#each x.primi as t (t.id)}<li><button aria-pressed={fermo === t.id} class={{ via: su !== null && su !== t.id }} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }} onclick={() => tieni(t.id)}><i style:background={tintaDi(t.gruppo)}></i><span class="nome">{t.nome}</span><b>{parte(t.q)}</b></button></li>{/each}</ul>
       {/if}</div>{/each}
   </div>
-  <div class="legenda" aria-label="Colori">{#each usati as g (g)}<span><i style:background={tintaDi(g)}></i>{g}</span>{/each}{#if viste.some((x) => x.fette.some((t) => !t.id))}<span><i style:background={GRIGIO}></i>Tema incerto</span>{/if}</div>
+  <div class="colonne">{#each colonne as c, n (n)}<table>
+    <thead><tr><td></td>{#each torte as x (x.id)}<th scope="col">{x.corto}</th>{/each}</tr></thead>
+    {#each c as b (b.gruppo)}<tbody>
+      {#if b.gruppo}<tr class="gruppo"><th scope="row">{b.gruppo}</th>{#each torte as x, i (x.id)}<td>{cifra(b.temi.reduce((a, t) => a + t.q[i], 0))}</td>{/each}</tr>{/if}
+      {#each b.temi as t (t.id)}<tr class={['tema', { via: su !== null && su !== t.id, su: su === t.id }]} onpointerenter={() => { sopra = t.id; }} onpointerleave={() => { sopra = null; }}><th scope="row"><button aria-pressed={fermo === t.id} onclick={() => tieni(t.id)}><i style:background={t.id ? tinta(t.id) : GRIGIO}></i><span class="nome">{t.nome}</span></button></th>{#each t.q as q, i (i)}<td class={{ niente: !q }}>{cifra(q)}</td>{/each}</tr>{/each}
+    </tbody>{/each}
+  </table>{/each}</div>
 </div>
 <style>
   .casa { margin-bottom: 30px; }
@@ -60,15 +73,22 @@
   path.via { opacity: .18; }
   .centro { position: absolute; inset: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; font-size: 14px; line-height: 1.2; color: var(--tenue); }
   .centro strong { margin-top: 3px; font: 700 26px/1 var(--titoli); color: var(--testo); }
-  ul { list-style: none; width: 220px; max-width: 100%; margin: 0 auto; padding: 0; }
-  li button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; border-radius: 8px; padding: 0 8px; font-size: 15px; transition: opacity .15s; }
-  li button:is(:hover, [aria-pressed=true]) { background: var(--riquadro); }
-  li .via { opacity: .5; }
+  .colonne { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; margin-top: 20px; border-top: 1px solid var(--riga); padding-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th { font-weight: 400; text-align: left; }
+  td, thead th { width: 76px; padding: 0 8px 0 0; text-align: right; font-variant-numeric: tabular-nums; }
+  thead td { width: auto; }
+  thead th { font-size: 13px; color: var(--tenue); }
+  .gruppo > * { border-bottom: 1px solid var(--riga); padding-top: 12px; padding-bottom: 3px; font-size: 13px; font-weight: 600; color: var(--tenue); }
+  .tema { transition: opacity .15s; }
+  tbody:not(:has(.gruppo))::before { content: ''; display: block; height: 12px; }
+  .tema td { font-weight: 600; }
+  .tema .niente { font-weight: 400; color: var(--tenue); }
+  .tema.via { opacity: .45; }
+  .tema.su { background: var(--riquadro); }
+  .tema button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 28px; font-size: 15px; text-align: left; }
   .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  b { margin-left: auto; font-weight: 600; }
   i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
-  .legenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 18px; border-top: 1px solid var(--riga); padding-top: 14px; font-size: 14px; color: var(--tenue); }
-  .legenda span { display: flex; align-items: center; gap: 7px; }
   .vuota { margin-top: 14px; border-radius: 12px; background: var(--riquadro); padding: 40px 20px; text-align: center; color: var(--tenue); }
-  @media (max-width: 900px) { .torte { grid-template-columns: minmax(0, 320px); justify-content: center; } }
+  @media (max-width: 900px) { .torte { grid-template-columns: minmax(0, 320px); justify-content: center; } .colonne { grid-template-columns: minmax(0, 1fr); } }
 </style>
