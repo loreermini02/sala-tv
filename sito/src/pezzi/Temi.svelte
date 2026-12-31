@@ -5,18 +5,18 @@
   import { ENTRA, VALE, perTema } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
   import { DETTI } from '../lib/rete.js';
+  import { fuoriPosto, parteVoluta } from '../lib/uso.js';
   import { conta, elenco } from '../lib/testi.js';
   import CanaliVisti from './CanaliVisti.svelte';
   import Icona from './Icona.svelte';
   import Riepilogo from './Riepilogo.svelte';
   import Ripiani from './Ripiani.svelte';
-  import Scelta from './Scelta.svelte';
   import Torta, { parte } from './Torta.svelte';
   import TuttiTemi from './TuttiTemi.svelte';
   let { solo = '' } = $props();
   const TINTE = ['#3A0F2E', '#7E2C66', '#A34A31', '#4B3A78', '#8A4B7A', '#5F4A57', '#96436B', '#6B3A1F', '#54406B', '#74304A', '#40506B', '#7A5C2E', '#2F5D50', '#2E5C8A', '#6B7030', '#B0567A'], FETTE = 12;
   const PERCHE = { ...DETTI, ytFinite: 'Per oggi le domande a YouTube sono finite. Riapri questa pagina domani: riparto da dove ero.', modello: 'Il riconoscimento si è fermato. Quello che ho già capito resta.' };
-  let riepilogo = $state(false), scelgo = $state(false), fonte = $state('sala');
+  let riepilogo = $state(false), scelgo = $state(false);
   $effect(() => { if (analisi.letta && sala.temi.length && analisi.conti.fase === 'chiede') analisi.riconosci(); });
 
   let conti = $derived(analisi.conti);
@@ -35,28 +35,29 @@
     const grandi = l.filter(tengo).slice(0, FETTE), altri = l.filter((t) => !grandi.includes(t)), somma = (x) => x.reduce((a, t) => a + t.q, 0);
     return [...grandi, { nome: 'Altri temi', q: somma(altri), tinta: '#6B5264', dentro: altri }, { nome: 'Tema incerto', q: 1 - somma(l), tinta: '#C4B4BE' }].filter((f) => f.q > .004);
   }
-  let mostra = $derived(nellaSala && (fonte === 'sala' || !youtube) ? 'sala' : 'youtube');
-  let adesso = $derived(mostra === 'sala' ? fette(sala.uso.quote.map(([t, q]) => ({ id: t, nome: nome(t), q, tinta: tinta(t) })), (t) => t.q >= .05)
+  // A sinistra quello che si guardava su YouTube; senza cronologia, quello che si guarda nella Sala.
+  let guardi = $derived(!youtube ? fette(sala.uso.quote.map(([t, q]) => ({ id: t, nome: nome(t), q, tinta: tinta(t) })), (t) => t.q >= .05)
     : fette(temi.filter((t) => t.q).sort((a, b) => b.q - a.q), (t) => (analisi.temi.quota.get(t.id) || 0) >= ENTRA || analisi.ripiani[t.id] in VALE));
+  // A destra quello che si vorrebbe, dai ripiani, a confronto con quello che si guarda adesso nella Sala.
   let vorresti = $derived.by(() => {
-    const l = temi.filter((t) => analisi.ripiani[t.id] in VALE), tot = l.reduce((a, t) => a + VALE[analisi.ripiani[t.id]], 0), f = l.map((t) => ({ ...t, q: VALE[analisi.ripiani[t.id]] / tot })).sort((a, b) => b.q - a.q);
+    const voluta = parteVoluta(analisi.ripiani, sala.forzeDi), con = (f, l) => nellaSala ? { ...f, ora: l.reduce((a, t) => a + t.s, 0) } : f;
+    const f = temi.filter((t) => voluta.has(t.id)).map((t) => con({ ...t, q: voluta.get(t.id) }, [t])).sort((a, b) => b.q - a.q);
     if (f.length <= 14) return f;
-    const prima = [...f.filter((t) => analisi.inSala(t.id)), ...f.filter((t) => !analisi.inSala(t.id))];   // quelli già nella Sala restano visibili
-    return [...prima.slice(0, 13), { nome: 'Altri interessi', q: prima.slice(13).reduce((a, t) => a + t.q, 0), tinta: '#6B5264' }];
+    const prima = [...f.filter((t) => analisi.inSala(t.id)), ...f.filter((t) => !analisi.inSala(t.id))], altri = prima.slice(13);   // quelli già nella Sala restano visibili
+    return [...prima.slice(0, 13), con({ nome: 'Altri interessi', q: altri.reduce((a, t) => a + t.q, 0), tinta: '#6B5264' }, altri)];
   });
+  let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), nc = $derived(analisi.aggiunti.length + analisi.tolti.length), cose = $derived([analisi.cambiati.length && conta(analisi.cambiati.length, 'interesse', 'interessi'), nc && conta(nc, 'canale', 'canali')].filter(Boolean));
   function salva() { analisi.salva(); sala.avverti('Salvato nella Sala.'); }
 </script>
 {#snippet torte()}
-  <div class="torte"><div><h3>Quello che guardi</h3>
-      {#if nellaSala && youtube}<div class="fonte"><Scelta nome="Da dove vengono i numeri" opzioni={[['sala', 'Adesso, nella Sala'], ['youtube', 'Prima, su YouTube']]} ora={fonte} scegli={(k) => { fonte = k; }} /></div>{:else}<p class="nota sola">{nellaSala ? 'Adesso, nella Sala' : 'Su YouTube'}</p>{/if}
-      <Torta fette={adesso} vuota="In questo periodo non hai aperto video." />{#if mostra === 'youtube'}<p class="nota sola">Contano solo i canali a cui torni, non quelli aperti una volta ogni tanto.</p>{/if}</div>
-    <div><h3>Quello che vorresti</h3>{#if nellaSala && youtube}<div class="fonte vuoto"></div>{:else}<p class="nota sola">Dai ripiani qui sotto</p>{/if}<Torta fette={vorresti} vuota="Hai rimosso tutti i temi." /></div></div>
+  <div class="torte"><div><h3>{youtube ? 'Prima, su YouTube' : 'Adesso, nella Sala'}</h3><p class="nota sola">{youtube ? 'Quello che guardavi' : 'Quello che guardi'}</p><Torta fette={guardi} vuota="In questo periodo non hai aperto video." />{#if youtube}<p class="nota sola">Contano solo i canali a cui torni, non quelli aperti una volta ogni tanto.</p>{/if}</div>
+    <div><h3>Quello che vorresti</h3>{#if nellaSala}<p class="nota sola legenda"><span><i class="chiaro"></i>Quanto vorresti, dai ripiani</span><span><i></i>Quanto guardi ora nella Sala</span></p>{:else}<p class="nota sola">Dai ripiani qui sotto</p>{/if}<Torta fette={vorresti} vuota="Hai rimosso tutti i temi." /></div></div>
 {/snippet}
 {#snippet ripiani()}
   <div class="testa"><h3>Quanto ti interessa ogni tema?</h3><button class="tasto" onclick={() => { scelgo = true; }}><Icona nome="piu" lato={18} spesso={2.4} />Aggiungi un tema</button></div>
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più.<br>Clicca su un tema se non vuoi che la Sala ti suggerisca video di canali che non segui. Con un altro clic li riattivi.<br>Con × rimuovi il tema dai tuoi interessi.{nellaSala ? ' Accanto a ogni tema c’è la sua parte dei video che finisci nella Sala' + (youtube ? ', e «prima» quella dei video che aprivi su YouTube.' : '.') : ''}{solo ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
-  <Ripiani {temi} />
+  <Ripiani {temi} {segni} />
 {/snippet}
 {#if solo !== 'canali'}<section>
   <div class="carta">
@@ -92,7 +93,10 @@
   .intanto { margin-top: 26px; }
   .torte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 26px; }
   .torte h3 { margin-bottom: 6px; text-align: center; }
-  .fonte { display: flex; justify-content: center; min-height: 44px; margin-bottom: 8px; }
+  .legenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; }
+  .legenda span { display: flex; align-items: center; gap: 7px; }
+  .legenda i { width: 14px; height: 14px; border-radius: 4px; background: var(--prugna3); }
+  .legenda .chiaro { background: color-mix(in srgb, var(--prugna3) 22%, #fff); }
   .sola { margin-bottom: 6px; text-align: center; }
   .testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
   .spiega { margin: 4px 0 16px; max-width: 92ch; }

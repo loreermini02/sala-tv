@@ -62,6 +62,10 @@ class Analisi {
   scegli(t) { const r = this.ripiani[t]; if (!r) this.sposta(t, 'automatico'); else if (dentro(r)) this.sposta(t, 'rimossi'); else this.premi(t); }
   // Che cosa cambierebbe nella Sala. Un interesse nuovo cambia anche senza toccarlo; uno rimosso prima ancora di entrare no.
   cambia(t) { const i = this.riga.get(t), r = this.ripiani[t]; return this.inSala(t) ? r !== i.peso || this.spento(t) !== (i.stato === 'spento') : dentro(r); }
+  // «Lascia così»: il ripiano non rispecchia quello che si guarda, ma va bene. Se è già quello della Sala si ricorda lì, altrimenti quando si salva.
+  zitti = $state.raw({});
+  vaBene(t) { const i = this.riga.get(t); if (this.inSala(t) && i.peso === this.ripiani[t]) sala.vaBene(t); else this.zitti = { ...this.zitti, [t]: this.ripiani[t] }; }
+  zitto(t) { const i = this.riga.get(t); return this.zitti[t] === this.ripiani[t] || (this.inSala(t) && i.peso === this.ripiani[t] && new Date(i.peso_dal) > Date.now()); }
   cambiati = $derived(Object.keys(this.ripiani).filter((t) => this.cambia(t)));
   toccato = $derived([this.mosse, this.interruttori, this.spunte].some((x) => Object.keys(x).length > 0));
 
@@ -100,7 +104,7 @@ class Analisi {
     this.dati = dati; this.periodo = primoPeriodo(storia(this.aperti)); this.spunte = {};   // i canali erano quelli del file di prima, gli interessi scelti restano
     this.conti = this.serve() ? { fase: 'chiede', fatti: 0, tot: 0, scarico: 0, perche: '' } : { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' };
   }
-  dimentica() { this.mosse = {}; this.interruttori = {}; this.spunte = {}; this.prima = {}; }
+  dimentica() { this.mosse = {}; this.interruttori = {}; this.spunte = {}; this.prima = {}; this.zitti = {}; }
   // Il file nuovo prende il posto di quello di prima. Regole, interessi e canali non si toccano.
   async carica(file) {
     const { leggiTakeout } = await import('./takeout.js'), r = await leggiTakeout(file), fine = r.video.at(-1).t, quando = (l) => l.map((t) => Math.max(0, Math.floor((fine - t) / 864e5))).filter((g) => g < ANNO), nomi = {};
@@ -188,9 +192,11 @@ class Analisi {
       if (r === 'rimossi') { if (i?.stato !== 'rimosso' || this.mosse[t]) scelte.push({ tema: t, stato: 'rimosso', era: stato, peso: dentro(this.prima[t]) ? this.prima[t] : i?.peso || 'automatico' }); }
       else if (this.cambia(t)) scelte.push({ tema: t, stato, era: null, peso: r });
     }
-    if (temi) { this.mosse = {}; this.interruttori = {}; this.prima = {}; }
+    const zitti = temi ? Object.keys(this.zitti).filter((t) => dentro(this.ripiani[t]) && this.zitti[t] === this.ripiani[t]) : [];
+    if (temi) { this.mosse = {}; this.interruttori = {}; this.prima = {}; this.zitti = {}; }
     if (canali) this.spunte = {};
     sala.interessiInsieme(scelte);
+    for (const t of zitti) sala.vaBene(t);
     for (const id of via) sala.canale(id, { seguito: false });
     if (nuovi.length) sala.importa(nuovi);
   }

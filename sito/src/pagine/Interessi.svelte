@@ -7,7 +7,6 @@
   import { DA, FINITI } from '../lib/uso.js';
   import { vai } from '../lib/rotta.svelte.js';
   import Caricata from '../pezzi/Caricata.svelte';
-  import Domanda from '../pezzi/Domanda.svelte';
   import Periodo from '../pezzi/Periodo.svelte';
   import Temi from '../pezzi/Temi.svelte';
   analisi.apri();
@@ -21,7 +20,6 @@
       <div><dt>Adesso, nella Sala</dt><dd>{sala.uso.finiti ? conta(sala.uso.finiti, 'video finito', 'video finiti') : 'Nessun video finito'} negli ultimi {DA} giorni{sala.uso.finiti ? ', ' + ore(sala.uso.minuti) + ' in tutto' : ''}. {sala.uso.basta ? 'Si aggiorna da sola.' : 'Da ' + FINITI + ' in poi vedi qui quanto guardi di ogni tema.'}</dd></div>
       {#if analisi.c}<div><dt>Prima, su YouTube</dt><dd><Caricata breve nuova={carica} detto="{conta(analisi.nel.length, 'video aperto', 'video aperti')}, dal file del" /></dd><Periodo /></div>{/if}
     </dl>
-    {#if sala.domanda?.tema}<Domanda d={sala.domanda} />{/if}
     <Temi />
     {#if !analisi.c}<div class="riquadro invito"><div><strong>Vuoi partire da quello che guardi?</strong><p>Con la tua cronologia di YouTube qui vedi quanto guardi di ogni tema e quali canali tornano più spesso.</p></div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>{/if}
   </div>

@@ -1,11 +1,11 @@
 // Lo stato di tutta la Sala. Regola: prima si cambia ciò che si vede, poi si salva.
 import { leggi, scrivi, svuota, progetto } from './memoria.js';
 import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO } from './rete.js';
-import { impara, scegli, inTema, daProporre, daCambiare, parti, FINESTRA } from './scelta.js';
+import { impara, scegli, inTema, daProporre, parti } from './scelta.js';
 import { MODELLO } from './modello.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
 import { chiEntra } from './ingresso.js';
-import { uso } from './uso.js';
+import { ATTESA, DA, fuoriPosto, uso } from './uso.js';
 import { tempo } from './tempo.svelte.js';
 import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
@@ -78,28 +78,30 @@ class Sala {
   segnali = $derived([
     ...this.video.filter((v) => v.temi && this.visioni[v.id]).map((v) => segnale(v, this.visioni[v.id], giorni)),
     ...this.rifiuti.map((r) => ({ ...r.dati, id: r.video, forza: -1, giorni: giorni(r.proposto) }))]);
-  uso = $derived((tempo.giorno, uso(this.video, this.visioni, Date.now())));   // quanto si guarda ogni tema qui, negli ultimi 30 giorni
+  uso = $derived((tempo.giorno, uso(this.video, this.visioni, Date.now(), this.storico)));   // quanto si guarda ogni tema qui, negli ultimi 30 giorni
   forze = $derived(impara(this.accesi, this.segnali));   // quanto pesa adesso ogni interesse
   forzeMie = $derived(impara(this.miei, this.segnali));
+  forzeDi = $derived(Object.fromEntries(this.forzeMie.map((i) => [i.tema, i.forza])));
   parti = $derived(parti(this.forze));
 
-  // Un peso scelto a mano che non corrisponde più a quello che si guarda.
+  // Un peso scelto a mano che non corrisponde più a quello che si guarda: la Sala propone di metterlo in Auto, così si adatta da solo. In Home lo chiede dopo tre settimane.
   cambio = $derived.by(() => {
     if (this.imp.consigli_accesi === false) return null;
-    const suoi = {};
-    for (const x of this.storico) { const s = suoi[x.tema] ??= { quanti: 0, finiti: 0 }; s.quanti++; if (this.visioni[x.video]?.visto) s.finiti++; }
-    return daCambiare(this.accesi.map((i) => ({ ...i, daGiorni: giorni(i.peso_dal) })), this.segnali, suoi);
+    const da = new Map(this.miei.map((i) => [i.tema, giorni(i.peso_dal)]));
+    const [t, c] = [...fuoriPosto(Object.fromEntries(this.miei.map((i) => [i.tema, i.peso])), this.uso, this.forzeDi)].filter(([t, c]) => !c.pochi && da.get(t) >= ATTESA).sort((a, b) => b[1].quanto - a[1].quanto)[0] || [];
+    return t ? { tema: t, ...c } : null;
   });
+  // Dopo un no se ne riparla tra due mesi.
+  vaBene(tema) { return this.ritocca(tema, { peso_dal: new Date(Date.now() + (60 - ATTESA) * 864e5).toISOString() }); }
   // Quello che la Sala chiede, una domanda per volta: cambiare un peso, o aggiungere un tema che si guarda spesso. Senza un sì non cambia niente.
   domanda = $derived.by(() => {
     const c = this.cambio, di = (t) => minuscola(this.temaDi.get(t)?.nome || '');
     if (c) {
-      const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.da), a = maiuscola(c.a);
-      return { tema: c.tema, txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Sì, metti ' + a, noTxt: 'No, lascia ' + da,
-        nota: 'Nelle ultime tre settimane' + (c.piu ? ' ne hai finiti ' + c.finiti + '. Vuoi che pesi di più?' : ', su ' + c.proposti + ' suggeriti, ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti) + '. Vuoi che pesi di meno?') + ' Passa da ' + da + ' a ' + a + '.',
-        si: () => { this.pesa(c.tema, c.a); this.avverti(maiuscola(di(c.tema)) + ' ora pesa ' + a + '.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },
-        // Dopo un no se ne riparla tra due mesi.
-        no: () => { this.ritocca(c.tema, { peso_dal: new Date(Date.now() + (60 - FINESTRA) * 864e5).toISOString() }); this.avverti('Va bene, ' + di(c.tema) + ' resta a ' + da + '.'); } };
+      const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.ripiano);
+      return { txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Metti in Auto', noTxt: 'Lascia in ' + da,
+        nota: 'Nell’ultimo mese ' + (c.piu ? 'ne hai finiti ' + c.finiti + ' su ' + c.tutti : 'ne sono arrivati ' + c.arrivati + ' e ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti)) + '. In Auto il peso segue quello che guardi.',
+        si: () => { this.pesa(c.tema, 'automatico'); this.avverti(maiuscola(di(c.tema)) + ' ora è in Auto.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },
+        no: () => { this.vaBene(c.tema); this.avverti('Va bene, ' + di(c.tema) + ' resta in ' + da + '.'); } };
     }
     const p = daProporre(this.segnali, new Set(this.interessi.filter((i) => !['rifiutato', 'rimosso'].includes(i.stato) || giorni(i.dal) < 90).map((i) => i.tema)));
     return p && { txt: 'Ultimamente guardi video di ' + di(p.tema), nota: 'Ne hai finiti ' + p.video + ' nell’ultimo mese. Lo aggiungo ai tuoi interessi?', siTxt: 'Sì, aggiungilo', noTxt: 'No',
@@ -179,7 +181,7 @@ class Sala {
       fai('versione_sala'), chiedi(tab('impostazioni').select('*')), chiedi(tab('temi').select('id,nome,gruppo').order('ordine')), chiedi(tab('interessi').select('*')),
       chiedi(tab('canali').select('*').eq('seguito', true)), chiedi(tab('filtri').select('*')), fai('tempo_sala'), tutti(), chiedi(tab('visioni').select('*').limit(5000)), chiedi(tab('playlist').select('id,nome,v:playlist_video(video,posto)').order('creata')),
       chiedi(tab('consigli').select('*,dati:video(' + COLONNE + ')').order('proposto', { ascending: false }).limit(60)), chiedi(tab('consigli').select('video,proposto,dati:video(temi,canale,durata)').eq('esito', 'non_interessa').gte('proposto', da)),
-      chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - FINESTRA * 864e5).toISOString()))]);
+      chiedi(tab('consigli').select('video,tema,giorno').gte('proposto', new Date(Date.now() - DA * 864e5).toISOString()))]);
     if (ver < VERSIONE) throw Object.assign(new Error('tabelle'), { codice: 'PGRST202', stato: 404 });
     if (!imp.length) return false;
     Object.assign(this, { imp: imp[0], temi, interessi, canali, filtri, video, visioni: Object.fromEntries(visioni.map((x) => [x.video, x])), playlist: playlist.map(({ v, ...p }) => ({ ...p, ids: v.sort((a, b) => a.posto - b.posto).map((x) => x.video) })), consigli: consigli.reverse(), rifiuti, oggi: orario.giorno, storico });

@@ -20,22 +20,6 @@ export function impara(interessi, segnali) {
   return interessi.map((i, k) => ({ ...i, forza: PESI[i.peso] ?? Math.min(2, Math.max(0.5, r[k])) }));
 }
 
-// Chi ha messo Poco ha già deciso: anche se guarda tanto quel tema, la Sala non gli propone di alzarlo.
-// Se per tre settimane un interesse si guarda molto più o molto meno di quanto dice il peso scelto a mano, la Sala propone di cambiarlo.
-// daGiorni: da quanto vale la scelta. proposti: quanti consigli su quel tema nelle tre settimane, e quanti finiti.
-export const FINESTRA = 21;
-export function daCambiare(interessi, segnali, proposti) {
-  const ultimi = segnali.filter((s) => s.giorni <= FINESTRA);
-  if (ultimi.filter(finito).length < 12) return null;
-  const r = seguito(interessi, ultimi, 1, FINESTRA);
-  return interessi.map((i, k) => {
-    const livelli = Object.keys(PESI), piu = r[k] > 1, a = livelli[livelli.indexOf(i.peso) + (piu ? 1 : -1)];   // un passo per volta
-    const finiti = ultimi.filter((s) => finito(s) && (s.temi?.[i.tema] || 0) >= 40).length, suoi = proposti[i.tema] || { quanti: 0, finiti: 0 };
-    if (!PESI[i.peso] || !a || (piu && i.peso === 'poco') || i.daGiorni < FINESTRA || (piu ? r[k] < 1.75 || finiti < 4 : r[k] > 0.57 || suoi.quanti < 5)) return null;
-    return { tema: i.tema, da: i.peso, a, piu, finiti: piu ? finiti : suoi.finiti, proposti: suoi.quanti, quanto: Math.abs(Math.log(r[k] || 0.01)) };
-  }).filter(Boolean).sort((x, y) => y.quanto - x.quanto)[0] || null;
-}
-
 // Un tema che si guarda spesso senza averlo scelto: la Sala chiede, non lo aggiunge da sola.
 export function daProporre(segnali, esclusi) {
   const conta = {};

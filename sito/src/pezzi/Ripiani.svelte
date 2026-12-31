@@ -4,8 +4,10 @@
   import { analisi } from '../lib/analisi.svelte.js';
   import { RIPIANI, aSettimana, dentro, posti } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
+  import Segno from './Segno.svelte';
   // temi: { id, nome, dice, tinta }, dal più guardato. dice: quanto si guarda, a parole.
-  let { temi } = $props();
+  // segni: i temi che non rispecchiano quello che si guarda, dalla funzione fuoriPosto.
+  let { temi, segni = new Map() } = $props();
   const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei video su YouTube'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
   // Senza cronologia, o finché i temi non si sanno, ci sono solo gli interessi della Sala.
   let mostrati = $derived(RIPIANI.filter((r) => r !== 'altri' || analisi.pronti));
@@ -47,6 +49,7 @@
             ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
             <span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : r === 'altri' ? 'Aggiungi agli interessi' : spento ? 'Riattiva i video suggeriti da canali che non segui' : 'Niente video suggeriti da canali che non segui'}>
               <i style:background={spento ? 'none' : t.tinta}></i>{t.nome}<small>{[t.dice, spento && 'Suggeriti spenti'].filter(Boolean).join(', ')}</small>{#if analisi.pronti && analisi.inSala(t.id)}<span class="insala">In Sala</span>{/if}</span>
+            {#if si && segni.has(t.id)}<Segno tema={t} c={segni.get(t.id)} />{/if}
             {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
           </div>{/each}
         {#if !suoi.length}<span class="vuoto">{vuoto(r)}</span>{/if}
