@@ -29,7 +29,7 @@ test('i temi: 3% entra, tra 1 e 3 aspetta, sotto l’1% non si vede e non conta'
   assert.deepEqual([...piccoli], ['scacchi']); assert.equal(quota.get('calcio'), 6 / 199);
   assert.deepEqual(daSala(quota, []), { storia: 'automatico', calcio: 'automatico', cucina: 'altri' });
   assert.deepEqual(daSala(quota, [{ tema: 'cucina', stato: 'spento', peso: 'molto' }, { tema: 'storia', stato: 'rimosso', peso: 'poco' }, { tema: 'arte', stato: 'acceso', peso: 'normale' }, { tema: 'calcio', stato: 'rifiutato', peso: 'automatico' }]),
-    { storia: 'rimossi', calcio: 'automatico', cucina: 'molto', arte: 'normale' });
+    { calcio: 'automatico', cucina: 'molto', arte: 'normale' });
   assert.equal(perTema(l)[0][1], 150 / 200);
 });
 test('i canali seguono i ripiani, e gli sporadici restano fuori', () => {

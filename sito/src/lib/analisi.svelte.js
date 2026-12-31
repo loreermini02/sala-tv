@@ -55,11 +55,16 @@ class Analisi {
   premi(t) {
     const r = this.ripiani[t];
     if (r === 'altri') this.sposta(t, 'automatico');
-    else if (r === 'rimossi') this.sposta(t, this.prima[t] ?? this.riga.get(t)?.peso ?? 'automatico');
+    else if (r === 'rimossi') this.sposta(t, this.prima[t] ?? 'automatico');
     else this.interruttori = { ...this.interruttori, [t]: !this.spento(t) };
   }
-  // Dalla lista di tutti i temi: un tocco lo aggiunge o lo toglie. Uno rimosso torna dov'era.
-  scegli(t) { const r = this.ripiani[t]; if (!r) this.sposta(t, 'automatico'); else if (dentro(r)) this.sposta(t, 'rimossi'); else this.premi(t); }
+  // Da «Aggiungi un tema»: entra in Auto, coi Suggeriti accesi. Restituisce come tornare indietro.
+  aggiungi(t) {
+    const { mosse, interruttori } = this, senza = (o, di) => { const { [t]: _, ...resto } = o; return t in di ? { ...resto, [t]: di[t] } : resto; };
+    if (this.spento(t)) this.interruttori = { ...interruttori, [t]: false };
+    this.sposta(t, 'automatico');
+    return () => { this.mosse = senza(this.mosse, mosse); this.interruttori = senza(this.interruttori, interruttori); };
+  }
   // Che cosa cambierebbe nella Sala. Un interesse nuovo cambia anche senza toccarlo; uno rimosso prima ancora di entrare no.
   cambia(t) { const i = this.riga.get(t), r = this.ripiani[t]; return this.inSala(t) ? r !== i.peso || this.spento(t) !== (i.stato === 'spento') : dentro(r); }
   // «Lascia così»: il ripiano non rispecchia quello che si guarda, ma va bene. Se è già quello della Sala si ricorda lì, altrimenti quando si salva.

@@ -61,9 +61,10 @@ export function pesiTemi(anno) {
   return { piccoli, quota: new Map(perTema(anno.filter((v) => !piccoli.has(v.tema)))) };
 }
 // Da dove partono i ripiani: gli interessi della Sala stanno dove sono, gli altri temi entrano da soli se sono abbastanza.
+// Uno rimosso e salvato non c'è più, nemmeno se si guarda ancora: si ritrova in «Aggiungi un tema».
 export function daSala(quota, interessi) {
   const r = Object.fromEntries([...quota].map(([t, q]) => [t, q >= ENTRA ? 'automatico' : 'altri']));
-  for (const i of interessi) if (i.stato !== 'rifiutato') r[i.tema] = i.stato === 'rimosso' ? 'rimossi' : i.peso;
+  for (const i of interessi) if (i.stato === 'rimosso') delete r[i.tema]; else if (i.stato !== 'rifiutato') r[i.tema] = i.peso;
   return r;
 }
 export const dentro = (ripiano) => ripiano in VALE;

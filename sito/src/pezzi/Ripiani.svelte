@@ -1,11 +1,12 @@
 <script>
-  // Quanto interessa ogni tema: più in alto e più scuro, più conta. Si trascina per cambiare ripiano, si clicca per i Suggeriti, × per rimuoverlo.
+  // Quanto interessa ogni tema: più in alto e più scuro, più conta. Si trascina per cambiare ripiano, la lampadina accende o spegne i Suggeriti, × per rimuoverlo.
   import { tick } from 'svelte';
   import { analisi } from '../lib/analisi.svelte.js';
   import { RIPIANI, aSettimana, dentro, posti } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
+  import Lampada from './Lampada.svelte';
   import Segno from './Segno.svelte';
-  // temi: { id, nome, dice, tinta }, dal più guardato. dice: quanto si guarda, a parole.
+  // temi: { id, nome, y, qui, tinta }, dal più guardato. y: quanto si guardava su YouTube; qui: quanto si guarda nella Sala. A parole.
   // segni: i temi che non rispecchiano quello che si guarda, dalla funzione fuoriPosto.
   let { temi, segni = new Map() } = $props();
   const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei video su YouTube'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
@@ -16,7 +17,7 @@
   let di = $derived(Object.groupBy(temi, (t) => analisi.ripiani[t.id]));
   let uno = $derived(posti(sala.imp.consigli_al_giorno || 5, temi.filter((t) => dentro(analisi.ripiani[t.id]) && !analisi.spento(t.id)).map((t) => analisi.ripiani[t.id])));
   const dice = (r) => r === 'rimossi' ? 'Nessun video suggerito' : r === 'altri' ? 'Clicca su un tema per aggiungerlo' : sala.imp.consigli_accesi === false ? 'Suggeriti spenti in Impostazioni' : aSettimana(r, uno);
-  const vuoto = (r) => r === 'rimossi' ? 'I temi che rimuovi finiscono qui e li puoi rimettere.' : r === 'automatico' || r === 'altri' ? 'Nessun tema' : 'Trascina qui un tema';
+  const vuoto = (r) => r === 'rimossi' ? 'I temi che rimuovi restano qui finché non salvi. Poi li ritrovi in «Aggiungi un tema».' : r === 'automatico' || r === 'altri' ? 'Nessun tema' : 'Trascina qui un tema';
   // Il tema scivola da un ripiano all'altro: si guarda dov'era prima di ridisegnare.
   let casa = $state(), erano = new Map();
   const posizioni = () => new Map([...casa.querySelectorAll('.pil')].map((x) => [x.dataset.tema, x.getBoundingClientRect()]));
@@ -47,8 +48,9 @@
         {#each visti as t (t.id)}{const si = $derived(dentro(r))}{const spento = $derived(si && analisi.spento(t.id))}
           <div class={['pil', { spento, fuori: !si, via: preso === t.id }]} role="presentation" draggable="true" data-tema={t.id}
             ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
-            <span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : r === 'altri' ? 'Aggiungi agli interessi' : spento ? 'Riattiva i video suggeriti da canali che non segui' : 'Niente video suggeriti da canali che non segui'}>
-              <i style:background={spento ? 'none' : t.tinta}></i>{t.nome}<small>{[t.dice, spento && 'Suggeriti spenti'].filter(Boolean).join(', ')}</small>{#if analisi.pronti && analisi.inSala(t.id)}<span class="insala">In Sala</span>{/if}</span>
+            {#snippet dentroPillola()}{t.nome}{#if t.y}<small>YouTube {t.y}</small>{/if}{#if analisi.inSala(t.id)}{#if analisi.pronti || t.qui}<span class="insala">In Sala{t.qui && ' ' + t.qui}</span>{/if}{:else if t.qui && t.s}<small>Sala {t.qui}</small>{/if}{/snippet}
+            {#if si}<span role="switch" tabindex="0" class="luce" id="tema-{t.id}" aria-checked={!spento} aria-label="Suggeriti di {t.nome}" title={spento ? 'Suggeriti spenti. Clicca per riaccenderli.' : 'Suggeriti accesi. Clicca per spegnerli.'} onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)}><Lampada spenta={spento} tinta={t.tinta} /></span><span class="tocca">{@render dentroPillola()}{#if spento}<small>Suggeriti spenti</small>{/if}</span>
+            {:else}<span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : 'Aggiungi agli interessi'}><i style:background={t.tinta}></i>{@render dentroPillola()}</span>{/if}
             {#if si && segni.has(t.id)}<Segno tema={t} c={segni.get(t.id)} />{/if}
             {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
           </div>{/each}
@@ -75,12 +77,13 @@
   .pil:active { cursor: grabbing; }
   .via { opacity: .4; }
   .spento { background: rgb(255 255 255 / .72); box-shadow: inset 0 0 0 1.5px #8A6F82; }
-  .spento i { box-shadow: inset 0 0 0 2.5px #8A6F82; }
   .fuori { box-shadow: inset 0 0 0 1px #C9B0C1; color: var(--tenue2); }
   .fuori i { opacity: .45; }
   .pil:is(:hover, :focus-within) { box-shadow: 0 0 0 2px var(--arancio); }
-  .tocca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 14px; cursor: inherit; }
-  .fuori .tocca { padding-right: 14px; }
+  .tocca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: inherit; }
+  .luce { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; cursor: pointer; }
+  .luce:hover :global(.lampada) { box-shadow: 0 0 0 3px #E3D2DD; }
+  .fuori .tocca { padding: 0 14px; cursor: pointer; }
   .pil [role=button]:focus-visible { outline: none; text-decoration: underline; }
   .togli { display: grid; place-items: center; width: 36px; height: 44px; border-radius: 0 22px 22px 0; color: var(--tenue2); font-size: 20px; font-weight: 400; cursor: pointer; }
   .togli:is(:hover, :focus-visible) { background: var(--prugna3); color: #fff; }

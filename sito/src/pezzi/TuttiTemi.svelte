@@ -1,17 +1,19 @@
 <script>
-  // La lista fissa di tutti i temi, per aggiungere quelli che non stanno ancora sui ripiani.
+  // I temi che non sono ancora tra gli interessi. Un tocco e vanno in Auto. Restano in lista finché è aperta, così un altro tocco li toglie.
   import { analisi } from '../lib/analisi.svelte.js';
   import { dentro } from '../lib/abitudini.js';
   import ListaTemi from './ListaTemi.svelte';
-  import PesoGruppo from './PesoGruppo.svelte';
+  import { sala } from '../lib/sala.svelte.js';
   let { chiudi } = $props();
-  let el = $state();
+  let el = $state(), indietro = {};
+  const ha = (t) => dentro(analisi.ripiani[t]), liberi = sala.temi.filter((t) => !ha(t.id));
+  function premi(t) { if (ha(t)) indietro[t]?.(); else indietro[t] = analisi.aggiungi(t); }
   $effect(() => { el?.showModal(); });
 </script>
 <dialog bind:this={el} aria-labelledby="titolo-temi" onclose={chiudi} onclick={(e) => { if (e.target === el) el.close(); }}>
   <div class="dentro">
-    <h2 id="titolo-temi">Tutti i temi</h2><p class="nota">Tocca un tema per aggiungerlo o toglierlo. I nuovi partono da Auto, poi li sposti dove vuoi.</p>
-    <ListaTemi ha={(t) => dentro(analisi.ripiani[t])} premi={(t) => analisi.scegli(t)}>{#snippet accanto(nome, temi)}<PesoGruppo {nome} {temi} />{/snippet}</ListaTemi>
+    <h2 id="titolo-temi">Aggiungi un tema</h2><p class="nota">{liberi.length ? 'Tocca quelli che ti interessano: vanno in Auto, poi li sposti dove vuoi.' : 'Hai già aggiunto tutti i temi.'}</p>
+    <ListaTemi temi={liberi} {ha} {premi} />
     <div class="fila"><button class="tasto forte" onclick={() => el.close()}>Fatto</button></div>
   </div>
 </dialog>

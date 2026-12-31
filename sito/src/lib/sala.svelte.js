@@ -4,6 +4,7 @@ import { collegata, collega, sessione, esci, fai, tab, chiedi, tipoDi, ACCESSO }
 import { impara, scegli, inTema, daProporre, parti } from './scelta.js';
 import { MODELLO } from './modello.js';
 import { segnale, routine, casa, impronta, aMeta, LASCIATO } from './gusto.js';
+import { GRUPPI } from './colori.js';
 import { chiEntra } from './ingresso.js';
 import { ATTESA, DA, fuoriPosto, uso } from './uso.js';
 import { tempo } from './tempo.svelte.js';
@@ -15,7 +16,6 @@ export const VERSIONE = 8;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;
-const TINTE = { Tecnologia: '#1C5F9E', Scienza: '#A83A26', Società: '#0B6E61', Sport: '#8A2E5E', Intrattenimento: '#8A5A00' };
 
 class Sala {
   internet = $state(navigator.onLine);
@@ -101,7 +101,7 @@ class Sala {
     if (c) {
       const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.ripiano);
       if (c.via) return { txt: maiuscola(di(c.tema)) + ' non ti interessa più?', siTxt: 'Toglilo', noTxt: 'Lascialo',
-        nota: 'Negli ultimi due mesi ne sono arrivati ' + c.arrivati + ' e non ne hai finito nessuno. Se lo togli lo ritrovi tra i Rimossi, in Interessi.',
+        nota: 'Negli ultimi due mesi ne sono arrivati ' + c.arrivati + ' e non ne hai finito nessuno. Se cambi idea lo ritrovi in Interessi, su «Aggiungi un tema».',
         si: () => { this.interesse(c.tema, 'rimosso'); this.avverti(maiuscola(di(c.tema)) + ' non è più tra i tuoi interessi.', () => { this.interesse(c.tema, i.stato); this.ritocca(c.tema, { dal: i.dal }); }); },
         no: () => { this.vaBene(c.tema); this.avverti('Va bene, ' + di(c.tema) + ' resta tra i tuoi interessi.'); } };
       return { txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Metti in Auto', noTxt: 'Lascia in ' + da,
@@ -119,7 +119,7 @@ class Sala {
     const dopo = this.imp.archivia_dopo, vecchio = v.archivio !== 'tenuto' && dopo > 0 && giorni(v.entrato) > dopo;
     const meta = aMeta(vista), lasciato = meta && giorni(vista.ultima) > LASCIATO;   // iniziato e mai più ripreso: esce da "Da riprendere" e si ritrova in Archivio
     const stato = v.stato !== 'ok' ? 'rotto' : vista?.visto ? 'visto' : lasciato ? 'archivio' : meta ? 'iniziato' : v.archivio === 'archiviato' || vecchio ? 'archivio' : 'nuovo';
-    return { ...v, guaio: v.stato, stato, vista, meta, tema: tema?.nome, quota: top[0]?.[1], top, tinta: TINTE[tema?.gruppo] || '#6B5264', nome: can?.nome || v.di?.nome || 'Canale', logo: can?.logo || v.di?.logo, seguito: !!can?.seguito,
+    return { ...v, guaio: v.stato, stato, vista, meta, tema: tema?.nome, quota: top[0]?.[1], top, tinta: GRUPPI[tema?.gruppo] || '#6B5264', nome: can?.nome || v.di?.nome || 'Canale', logo: can?.logo || v.di?.logo, seguito: !!can?.seguito,
       catalogo: v.origine === 'singolo' || (v.origine === 'canale' && !!can?.seguito), ordine: +new Date(v.origine === 'singolo' ? v.entrato : v.pubblicato || v.entrato), ultima: vista ? +new Date(vista.ultima) : 0,
       cerca: piano([v.titolo, can?.nome || v.di?.nome, ...top.filter((t) => t[1] >= 20).map((t) => this.temaDi.get(t[0])?.nome)].join(' ')) };
   }
