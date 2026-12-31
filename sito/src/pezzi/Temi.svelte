@@ -23,7 +23,7 @@
   // Prima i temi più guardati, così nelle torte i colori vicini sono diversi; poi gli altri della lista.
   let tinte = $derived(new Map([...new Set([...perTema(analisi.video).map(([t]) => t), ...sala.temi.map((t) => t.id)])].map((t, i) => [t, TINTE[i % TINTE.length]]))), tinta = (t) => tinte.get(t) || '#6B5264';
   // I temi sotto l'1% non contano nelle percentuali, tranne quelli già nella Sala.
-  let nel = $derived(analisi.nel.filter((v) => !analisi.temi.piccoli.has(v.tema) || v.tema in analisi.ripiani)), quote = $derived(perTema(nel)), quota = $derived(new Map(quote));
+  let nel = $derived(analisi.neiTemi(analisi.nel).filter((v) => !analisi.temi.piccoli.has(v.tema) || v.tema in analisi.ripiani)), quote = $derived(perTema(nel)), quota = $derived(new Map(quote));
   let temi = $derived([...quote.map(([t]) => t).filter((t) => t in analisi.ripiani), ...Object.keys(analisi.ripiani).filter((t) => !quota.has(t))].map((t) => ({ id: t, nome: nome(t), q: quota.get(t) || 0, tinta: tinta(t) })));
   // "Altri temi" nella torta raccoglie gli stessi del ripiano, più quelli che non ci starebbero.
   let grandi = $derived(temi.filter((t) => t.q && ((analisi.temi.quota.get(t.id) || 0) >= ENTRA || analisi.ripiani[t.id] in VALE)).slice(0, FETTE));
@@ -45,7 +45,7 @@
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più.<br>Clicca su un tema se non vuoi che la Sala ti suggerisca video di canali che non segui. Con un altro clic li riattivi.<br>Con × rimuovi il tema dai tuoi interessi.{fine ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
   <Ripiani {temi} />
 {/snippet}
-<section>{#if fine}<h2>Di cosa parlano</h2><p>Per ogni tema vedi quanti dei video che apri ne parlano, e scegli quanto ne vuoi nella Sala.</p>{/if}
+<section>{#if fine}<h2>Di cosa parlano</h2><p>Per ogni tema vedi quanti dei video che apri ne parlano, e scegli quanto ne vuoi nella Sala. Contano solo i canali a cui torni, non quelli aperti una volta ogni tanto.</p>{/if}
   <div class="carta">
     {#if !analisi.c}{@render ripiani()}
     {:else if analisi.pronti}

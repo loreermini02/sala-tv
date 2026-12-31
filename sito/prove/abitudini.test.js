@@ -1,6 +1,6 @@
 // L'analisi della cronologia, con abitudini inventate.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { aSettimana, canali, daiVicini, daSala, fatti, mappa, perTema, pesiTemi, poco, posti, prepara, primo, primoPeriodo, siPuo, storia } from '../src/lib/abitudini.js';
+import { abituali, aSettimana, canali, daiVicini, daSala, fatti, mappa, perTema, pesiTemi, poco, posti, prepara, primo, primoPeriodo, siPuo, storia } from '../src/lib/abitudini.js';
 
 const alle = (iso, id = iso, d = {}) => ({ id, t: Date.parse(iso), canale: 'a', ...d });
 // n video di un tema, uno ogni "ogni" giorni partendo da "da"
@@ -41,6 +41,12 @@ test('i canali seguono i ripiani, e gli sporadici restano fuori', () => {
   assert.equal(canali(l, 364, { storia: 'molto', calcio: 'poco' })[0].id, 'A');
   assert.ok(canali(l, 364, {}, false).find((c) => c.id === 'E').si, 'finché i temi non si sanno stanno tutti insieme');
 });
+test('i canali aperti una tantum si scartano prima di sapere di cosa parlano', () => {
+  const tanti = Array.from({ length: 12 }, (_, i) => serie(20, 'storia', 'S' + i, 7)).flat(), l = [...tanti, ...serie(5, 'calcio', 'mezzo', 7), ...serie(1, 'calcio', 'una'), ...serie(20, 'calcio', 'vecchio', 7, 120)], si = abituali(l, 364);
+  assert.deepEqual(['S0', 'mezzo', 'una', 'vecchio'].map((c) => si.has(c)), [true, true, false, false]);
+  for (const p of [30, 91, 364]) for (const r of ['molto', 'normale', 'poco']) for (const c of canali(l.filter((v) => v.fa < p), p, { storia: r, calcio: r })) if (c.abituale) assert.ok(si.has(c.id), 'chi si può proporre resta sempre: ' + c.id + ' ' + p + ' ' + r);
+});
+test('chi guarda solo canali sparsi li tiene tutti', () => assert.equal(abituali(Array.from({ length: 30 }, (_, i) => serie(1, 'storia', 'X' + i)).flat(), 364).size, 30));
 test('chi guarda poco vede lo stesso qualche canale', () => assert.deepEqual(canali([...serie(3, 'storia', 'A', 20), ...serie(1, 'storia', 'B')], 364, { storia: 'automatico' }).map((c) => c.si), [true, false]));
 test('i video suggeriti a settimana, in parole', () => {
   const uno = posti(5, ['molto', 'normale', 'automatico', 'poco']);

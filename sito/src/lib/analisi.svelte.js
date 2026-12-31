@@ -5,7 +5,7 @@ import { sala } from './sala.svelte.js';
 import { tempo } from './tempo.svelte.js';
 import { MODELLO } from './modello.js';
 import { impronta } from './gusto.js';
-import { ANNO, MESI3, RIPIANI, daSala, daiVicini, dentro, pesiTemi, prepara, primo, primoPeriodo, sicuro, storia } from './abitudini.js';
+import { ANNO, MESI3, RIPIANI, abituali, daSala, daiVicini, dentro, pesiTemi, prepara, primo, primoPeriodo, sicuro, storia } from './abitudini.js';
 
 const mediana = (l) => { const s = [...l].sort((a, b) => a - b); return s[s.length >> 1]; };
 const PRESUNTI = 10;   // minuti di un video, finché YouTube non dice quanto dura
@@ -22,12 +22,15 @@ class Analisi {
 
   c = $derived(!!this.dati);
   aperti = $derived(this.dati ? prepara(this.dati.aperti, tempo.fuso) : []);
-  video = $derived(this.aperti.filter((v) => !this.saputi.get(v.id)?.short).map((v) => ({ ...v, tema: this.saputi.get(v.id)?.tema || '' })));
+  lunghi = $derived(this.aperti.filter((v) => !this.saputi.get(v.id)?.short));
+  abituali = $derived(abituali(this.lunghi, storia(this.lunghi)));   // gli altri canali, aperti una tantum, contano solo per giorni e orari
+  video = $derived(this.lunghi.map((v) => ({ ...v, tema: this.abituali.has(v.canale) && this.saputi.get(v.id)?.tema || '' })));
   short = $derived(this.aperti.filter((v) => v.fa < this.periodo).length - this.video.filter((v) => v.fa < this.periodo).length);
   giorni = $derived(storia(this.video));                       // quanti ne copre il file
   ultimo = $derived(this.video.at(-1)?.giorno ?? 0);           // in che giorno della settimana finisce
   pronti = $derived(this.c && this.conti.fase === '');         // i temi si sanno
   nel = $derived(this.video.filter((v) => v.fa < this.periodo));
+  neiTemi(l) { return l.filter((v) => this.abituali.has(v.canale)); }
   // Per le regole: gli ultimi tre mesi, con quanto dura di solito un video di quel canale.
   recenti = $derived.by(() => {
     const l = this.video.filter((v) => v.fa < MESI3), per = Map.groupBy(l, (v) => v.canale), dure = new Map(), minuti = (x) => x.map((v) => this.saputi.get(v.id)?.durata / 60).filter((d) => d > 0);
@@ -37,7 +40,7 @@ class Analisi {
   });
 
   // ─── I ripiani ───
-  temi = $derived(this.pronti ? pesiTemi(this.video) : { piccoli: new Set(), quota: new Map() });
+  temi = $derived(this.pronti ? pesiTemi(this.neiTemi(this.video)) : { piccoli: new Set(), quota: new Map() });
   partenza = $derived(daSala(this.temi.quota, sala.interessi));
   ripiani = $derived({ ...this.partenza, ...this.mosse });
   riga = $derived(new Map(sala.interessi.filter((i) => i.stato !== 'rifiutato').map((i) => [i.tema, i])));   // gli interessi che la Sala conosce già, anche rimossi
@@ -95,7 +98,7 @@ class Analisi {
     // Se nel frattempo è cambiato il modo di riconoscere i temi, si rifanno; quello che dice YouTube resta buono.
     const buoni = sa?.modello === MODELLO; this.saputi = new Map(sa ? [...sa.di].map(([id, x]) => [id, buoni ? x : { durata: x.durata, short: x.short }]) : []);
     this.dati = dati; this.periodo = primoPeriodo(storia(this.aperti)); this.spunte = {};   // i canali erano quelli del file di prima, gli interessi scelti restano
-    this.conti = this.mancano().length ? { fase: 'chiede', fatti: 0, tot: 0, scarico: 0, perche: '' } : { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' };
+    this.conti = this.serve() ? { fase: 'chiede', fatti: 0, tot: 0, scarico: 0, perche: '' } : { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' };
   }
   dimentica() { this.mosse = {}; this.interruttori = {}; this.spunte = {}; this.prima = {}; }
   // Il file nuovo prende il posto di quello di prima. Regole, interessi e canali non si toccano.
@@ -115,24 +118,34 @@ class Analisi {
   // ─── Di cosa parlano ───
   giro = 0;
   ferma() { this.giro++; for (const m of this.accesi || []) m.spegni(); this.accesi = null; }
-  mancano() { const visti = new Set(); return this.aperti.filter((v) => { const x = this.saputi.get(v.id); return !visti.has(v.id) && visti.add(v.id) && !x?.short && x?.tema === undefined; }).reverse(); }   // dai più recenti
+  // Uno per video, dai più recenti: quelli di cui YouTube non ha ancora detto se sono Short, e quelli dei canali abituali ancora senza tema.
+  #unici(buono) { const visti = new Set(); return this.aperti.filter((v) => !visti.has(v.id) && visti.add(v.id) && buono(v, this.saputi.get(v.id))).reverse(); }
+  ignoti() { return this.#unici((v, x) => x?.short === undefined); }
+  mancano() { return this.#unici((v, x) => !x?.short && x?.tema === undefined && this.abituali.has(v.canale)); }
+  serve() { return this.ignoti().length > 0 || this.mancano().length > 0; }
   ricorda() { return scrivi('cronologia:temi', { modello: MODELLO, di: this.saputi }); }
   async riconosci() {
-    if (!this.dati || !sala.temi.length || this.accesi || !this.mancano().length) return;
+    if (!this.dati || !sala.temi.length || this.accesi || !this.serve()) return;
     const mio = ++this.giro, vale = () => mio === this.giro, di = new Map(this.saputi); this.accesi = [];
     const dillo = (d) => { if (vale()) this.conti = { ...this.conti, perche: '', ...d }; };
     try {
       const { accendi } = await import('./motore.js');
       dillo({ fase: 'chiede', fatti: 0, tot: 0 });
       // Che cosa ne dice YouTube, 50 video per volta e tre domande insieme.
-      const ids = this.mancano().map((v) => v.id), sa = new Map(), gruppi = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
-      const chiede = async () => { for (let g; vale() && (g = gruppi.shift());) { const r = await fai('dati_video', { p_id: g }); for (const x of r) sa.set(x.id, x); for (const id of g) { const x = sa.get(id); di.set(id, { ...di.get(id), durata: x?.durata ?? null, short: x?.formato === 'short' }); } } };
-      await Promise.all([chiede(), chiede(), chiede()]);
+      const sa = new Map();
+      const chiedi = async (video) => {
+        const ids = [...new Set(video.map((v) => v.id))].filter((id) => !sa.has(id)), gruppi = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
+        const uno = async () => { for (let g; vale() && (g = gruppi.shift());) { const r = await fai('dati_video', { p_id: g }); for (const x of r) sa.set(x.id, x); for (const id of g) { const x = sa.get(id); if (!x) sa.set(id, null); di.set(id, { ...di.get(id), durata: x?.durata ?? null, short: x?.formato === 'short' }); } } };
+        await Promise.all([uno(), uno(), uno()]);
+        if (vale()) this.saputi = new Map(di);
+      };
+      await chiedi([...this.ignoti(), ...this.mancano()]);
+      if (vale()) await chiedi(this.mancano());   // tolti gli Short può entrare qualche canale in più
       if (!vale()) return;
-      this.saputi = new Map(di);
       // Poi il modello, un gruppo di video per volta.
       const fila = this.mancano(), tot = fila.length, titolo = (v) => sa.get(v.id)?.titolo || v.titolo, titoli = new Map(); let fatti = 0, detto = 0, salvato = 0;
       for (const v of [...this.aperti].reverse()) { const l = titoli.get(v.canale) || []; if (v.canale && l.length < 5 && titolo(v) && !l.includes(titolo(v))) titoli.set(v.canale, [...l, titolo(v)]); }
+      if (!tot) { this.ricorda(); this.ferma(); this.conti = { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' }; return; }
       dillo({ fase: 'scarica', tot, scarico: 0 });
       const m = await accendi(sala.temi, tot, (scarico) => dillo({ scarico })); if (!vale()) return m.spegni();
       this.accesi.push(m); dillo({ fase: 'conta' });

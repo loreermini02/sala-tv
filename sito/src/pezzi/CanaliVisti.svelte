@@ -27,7 +27,7 @@
   {const si = $derived(analisi.segui(id))}
   <button role="checkbox" aria-checked={si} data-canale={id} onclick={() => analisi.spunta(id)}><span class={['spunta', { si }]}>{#if si}<Icona nome="fatto" lato={16} spesso={3} />{/if}</span><Logo c={analisi.canale(id)} lato={40} />
     <span class="testo"><strong>{analisi.nome(id)}{#if segue(id)}{#if si}<span class="insala">In Sala</span>{:else}<span class="via">Non lo seguirai più</span>{/if}{/if}</strong>
-      {#if c && analisi.pronti}<span class="temi">{#each c.temi as [t, p] (t)}<span><i style:background={tema(t).tinta}></i>{tema(t).nome}{c.temi.length > 1 ? ' ' + Math.round(p * 100) + '%' : ''}</span>{:else}<span>Tema incerto</span>{/each}</span>{/if}
+      {#if c && analisi.pronti}<span class="temi">{#each c.temi as [t, p] (t)}<span><i style:background={tema(t).tinta}></i>{tema(t).nome}{c.temi.length > 1 ? ' ' + Math.round(p * 100) + '%' : ''}</span>{:else}<span>{analisi.abituali.has(id) ? 'Tema incerto' : 'Lo apri di rado'}</span>{/each}</span>{/if}
       <span class="nota">{nota}</span></span></button>
 {/snippet}
 {#snippet abituale(c)}{@render riga(c.id, c, conta(c.video) + ', in ' + conta(c.settimane, 'settimana', 'settimane') + ' su ' + c.su)}{/snippet}

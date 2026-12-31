@@ -68,16 +68,32 @@ export function daSala(quota, interessi) {
 }
 export const dentro = (ripiano) => ripiano in VALE;
 
+// Quante settimane servono perché un canale sia un'abitudine: di solito una su cinque. Se chi guarda poco non arriva a dieci canali la soglia scende, ma mai sotto due settimane.
+const quante = (v) => new Set(v.map((x) => Math.floor(x.fa / 7))).size, settimane = (giorni) => Math.ceil(Math.min(giorni, ANNO) / 7), perCanale = (l) => Map.groupBy(l.filter((v) => v.canale), (v) => v.canale);
+const recente = (v) => v.some((x) => x.fa <= MESI3);   // non aperto da tre mesi: non si propone
+const sogliaDi = (suoi, sett) => Math.max(2, Math.min(Math.round(sett / 5), [...suoi.values()].filter(recente).map(quante).sort((a, b) => b - a)[9] ?? 2));
+const serve = (soglia, peso) => peso ? Math.max(2, Math.round(soglia / peso)) : soglia;
+
+// I canali che contano per i temi, scelti prima di sapere di cosa parlano: chi è stato aperto una tantum resta fuori e non si riconosce nemmeno.
+// Il ripiano non si sa ancora, quindi vale la soglia più bassa, quella di Molto, in uno qualsiasi dei periodi: così nessun canale che poi si potrebbe proporre va perso.
+export function abituali(l, giorni) {
+  const si = new Set();
+  for (const [p] of PERIODI) if (siPuo(p, giorni)) {
+    const suoi = perCanale(l.filter((v) => v.fa < p)), soglia = serve(sogliaDi(suoi, settimane(Math.min(p, giorni))), VALE.molto);
+    for (const [id, v] of suoi) if (quante(v) >= soglia && recente(v)) si.add(id);
+  }
+  // Chi guarda quasi solo video sparsi non ha abitudini da cui partire: per lui contano tutti.
+  return l.filter((v) => si.has(v.canale)).length >= l.length / 2 ? si : new Set(perCanale(l).keys());
+}
+
 // Un canale segue i ripiani: ogni suo tema vale la sua parte per il peso del ripiano. Chi torna più spesso va più su.
 // Quello che conta di più dice anche quante settimane servono: su Molto la metà, su Poco il doppio. pronti: i temi si sanno già.
 export function canali(l, giorni, ripiani, pronti = true) {
-  const sett = Math.ceil(Math.min(giorni, ANNO) / 7), suoi = Map.groupBy(l.filter((v) => v.canale), (v) => v.canale), quante = (v) => new Set(v.map((x) => Math.floor(x.fa / 7))).size;
-  // Di solito una settimana su cinque. Se chi guarda poco non arriva a dieci canali la soglia scende, ma mai sotto due settimane.
-  const spesso = [...suoi.values()].filter((v) => v.some((x) => x.fa <= MESI3)).map(quante).sort((a, b) => b - a), soglia = Math.max(2, Math.min(Math.round(sett / 5), spesso[9] ?? 2));
+  const sett = settimane(giorni), suoi = perCanale(l), soglia = sogliaDi(suoi, sett);
   return [...suoi].map(([id, v]) => {
     const s = quante(v), temi = pronti ? perTema(v).filter(([, q]) => q >= 0.1).slice(0, 3) : []; let voto = 0, max = 0, peso = 0;
     for (const [t, q] of temi) { const vale = VALE[ripiani[t]] || 0, k = q * vale; voto += k; if (k > max) { max = k; peso = vale; } }
-    const abituale = s >= (peso ? Math.max(2, Math.round(soglia / peso)) : soglia) && v.some((x) => x.fa <= MESI3);   // non aperto da tre mesi: non si propone
+    const abituale = s >= serve(soglia, peso) && recente(v);
     return { id, video: v.length, settimane: s, su: sett, temi, voto: voto * (0.5 + 0.5 * s / sett), abituale, si: abituale && (!pronti || voto > 0), nonso: abituale && pronti && !temi.length };
   }).sort((a, b) => b.voto - a.voto || b.settimane - a.settimane || b.video - a.video);
 }
