@@ -77,7 +77,6 @@ class Analisi {
   // ─── I canali ───
   segui(id) { return this.spunte[id] ?? !!sala.canaleDi.get(id)?.seguito; }
   spunta(id) { this.spunte = { ...this.spunte, [id]: !this.segui(id) }; }
-  spuntaTutti(ids, si) { this.spunte = { ...this.spunte, ...Object.fromEntries(ids.map((id) => [id, si])) }; }
   iscritti = $derived(new Map((this.dati?.iscritti || []).filter((c) => c.id).map((c) => [c.id, c.nome])));   // su YouTube
   nome(id) { return sala.canaleDi.get(id)?.nome || this.dati?.nomi[id] || this.iscritti.get(id) || 'Canale senza nome'; }
   canale(id) { return { id, nome: this.nome(id), logo: sala.canaleDi.get(id)?.logo || this.loghi[id] }; }

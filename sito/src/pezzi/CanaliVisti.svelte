@@ -27,7 +27,7 @@
   let nonsoVisti = $derived(nonso.filter((c, i) => tuttiNonso || i < INCERTI || analisi.segui(c.id)));
   // Le iscrizioni di YouTube che non sono già qui sopra e non si seguono nella Sala.
   let tutteIscritte = $state(false), iscritte = $derived.by(() => { const ci = new Set(tutti.map((c) => c.id)), di = new Map(l.map((c) => [c.id, c])); return [...analisi.iscritti.keys()].filter((id) => !segue(id) && !ci.has(id) && (!q || piano(analisi.nome(id)).includes(q))).map((id) => ({ id, c: di.get(id) })).sort((a, b) => (b.c?.video || 0) - (a.c?.video || 0) || analisi.nome(a.id).localeCompare(analisi.nome(b.id), 'it')); });
-  let iscritteViste = $derived(tutteIscritte || q ? iscritte : iscritte.filter((c, i) => i < INCERTI || analisi.segui(c.id))), tutteSi = $derived(iscritte.every((c) => analisi.segui(c.id)));
+  let iscritteViste = $derived(tutteIscritte || q ? iscritte : iscritte.filter((c, i) => i < INCERTI || analisi.segui(c.id)));
   $effect(() => { analisi.prendiLoghi([...viste, ...nonsoVisti, ...iscritteViste].map((c) => c.id)); });
   const MESE = new Intl.DateTimeFormat('it', { month: 'long', year: 'numeric' }), quando = (t) => { const m = t && MESE.format(new Date(t)); return !m ? (analisi.giorni > ANNO - 14 ? 'Mai aperto negli ultimi 12 mesi' : 'Mai aperto in questo file') : 'Ultimo video aperto ' + (/^[ao]/.test(m) ? 'ad ' : 'a ') + m; };
   // Passando su un canale: quanto lo si guardava su YouTube e quanto lo si guarda nella Sala.
@@ -63,7 +63,7 @@
     {#if mancano}<button class="tasto" onclick={() => { quanti += PRIMI; }}>Mostra altri {Math.min(PRIMI, mancano)} canali</button>{/if}
     {#if nonso.length}<h3>Li guardi spesso, ma non so di cosa parlano</h3><div class="canali">{#each nonsoVisti as c (c.id)}{@render riga(c.id, c)}{/each}</div>
       {#if nonsoVisti.length < nonso.length}<button class="tasto" onclick={() => { tuttiNonso = true; }}>Mostra tutti ({nonso.length})</button>{/if}{/if}
-    {#if iscritte.length}<div class="capo iscritte"><h3>Le tue iscrizioni che guardi poco</h3><button class="link" onclick={() => { analisi.spuntaTutti(iscritte.map((c) => c.id), !tutteSi); }}>{tutteSi ? 'Togli la spunta a tutti' : 'Spunta tutti'}</button></div><div class="canali">{#each iscritteViste as { id, c } (id)}{@render riga(id, c, 0)}{/each}</div>
+    {#if iscritte.length}<h3>Le tue iscrizioni che guardi poco</h3><div class="canali">{#each iscritteViste as { id, c } (id)}{@render riga(id, c, 0)}{/each}</div>
       {#if iscritteViste.length < iscritte.length}<button class="tasto" onclick={() => { tutteIscritte = true; }}>Mostra tutti ({iscritte.length})</button>{/if}{/if}
   </div>
 </section>
@@ -92,8 +92,6 @@
   .velo .assi { display: flex; justify-content: space-between; margin-top: 3px; font-size: 12.5px; color: var(--tenue); }
   .qui { margin-top: 10px; border-top: 1px solid var(--riga); padding-top: 9px; }
   h3 { margin: 26px 0 8px; font-size: 18px; }
-  .iscritte { margin: 26px 0 4px; }
-  .iscritte h3 { margin: 0; }
   .carta > .tasto { margin-top: 14px; }
   p.nota { margin: 0; }
 </style>
