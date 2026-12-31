@@ -13,7 +13,7 @@
   import Lampada from './Lampada.svelte';
   import Riepilogo from './Riepilogo.svelte';
   import Ripiani from './Ripiani.svelte';
-  import Torte, { parte } from './Torte.svelte';
+  import Torte from './Torte.svelte';
   import TuttiTemi from './TuttiTemi.svelte';
   let { solo = '' } = $props();
   const PERCHE = { ...DETTI, ytFinite: 'Per oggi le domande a YouTube sono finite. Riapri questa pagina domani: riparto da dove ero.', modello: 'Il riconoscimento si è fermato. Quello che ho già capito resta.' };
@@ -33,8 +33,8 @@
   let tinte = $derived(sfumature(ordine)); const tinta = (t) => tinte.get(t) || GRIGIO;
   // I temi sotto l'1% non contano nelle percentuali, tranne quelli già nella Sala.
   let nel = $derived(analisi.neiTemi(analisi.nel).filter((v) => !analisi.temi.piccoli.has(v.tema) || v.tema in analisi.ripiani)), quote = $derived(perTema(nel)), quota = $derived(new Map(quote));
-  // y: su YouTube, s: nella Sala; a parole, vuote se non si sanno.
-  let temi = $derived(Object.keys(analisi.ripiani).map((t) => ({ id: t, nome: nome(t), q: quota.get(t) || 0, s: quoteSala.get(t) || 0, y: youtube ? parte(quota.get(t)) : '', qui: nellaSala ? parte(quoteSala.get(t)) : '', tinta: tinta(t) })).sort((a, b) => (nellaSala ? b.s - a.s : 0) || b.q - a.q));
+  // q: quanto si guardava su YouTube, s: quanto si guarda nella Sala.
+  let temi = $derived(Object.keys(analisi.ripiani).map((t) => ({ id: t, nome: nome(t), q: quota.get(t) || 0, s: quoteSala.get(t) || 0, tinta: tinta(t) })).sort((a, b) => (nellaSala ? b.s - a.s : 0) || b.q - a.q));
   // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani.
   // Su YouTube i temi sotto il 3% si sommano in «Altri temi», come il ripiano; restano comunque i primi quattro. Nella Sala e in quello che si vorrebbe ci sono tutti.
   let piccoli = $derived(new Set(quote.slice(4).filter(([, q]) => q < ENTRA).map(([t]) => t)));

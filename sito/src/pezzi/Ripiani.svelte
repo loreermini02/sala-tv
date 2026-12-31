@@ -6,7 +6,7 @@
   import { sala } from '../lib/sala.svelte.js';
   import Lampada from './Lampada.svelte';
   import Segno from './Segno.svelte';
-  // temi: { id, nome, y, qui, tinta }, dal più guardato. y: quanto si guardava su YouTube; qui: quanto si guarda nella Sala. A parole. Finché nella Sala non si sa, «già in Sala» segna gli interessi salvati.
+  // temi: { id, nome, tinta }, dal più guardato. Quanto si guardano lo dice la tabella sotto le torte.
   // segni: i temi che non rispecchiano quello che si guarda, dalla funzione fuoriPosto.
   let { temi, segni = new Map() } = $props();
   const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei video su YouTube'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
@@ -48,9 +48,8 @@
         {#each visti as t (t.id)}{const si = $derived(dentro(r))}{const spento = $derived(si && analisi.spento(t.id))}
           <div class={['pil', { spento, fuori: !si, via: preso === t.id }]} role="presentation" draggable="true" data-tema={t.id}
             ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
-            {#snippet dentroPillola()}{const q = $derived([t.y && 'YouTube ' + t.y, t.qui ? 'In Sala ' + t.qui : t.y && analisi.inSala(t.id) && 'già in Sala'].filter(Boolean))}<span class="testo"><span class="nome">{t.nome}</span>{#if q.length}<small>{#each q as x (x)}<span>{x}</span>{/each}</small>{/if}</span>{/snippet}
-            {#if si}<span role="switch" tabindex="0" class="luce" id="tema-{t.id}" aria-checked={!spento} aria-label="Suggeriti di {t.nome}" title={spento ? 'Suggeriti spenti. Clicca per riaccenderli.' : 'Suggeriti accesi. Clicca per spegnerli.'} onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)}><Lampada spenta={spento} tinta={t.tinta} /></span><span class="tocca">{@render dentroPillola()}</span>
-            {:else}<span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : 'Aggiungi agli interessi'}><i style:background={t.tinta}></i>{@render dentroPillola()}</span>{/if}
+            {#if si}<span role="switch" tabindex="0" class="luce" id="tema-{t.id}" aria-checked={!spento} aria-label="Suggeriti di {t.nome}" title={spento ? 'Suggeriti spenti. Clicca per riaccenderli.' : 'Suggeriti accesi. Clicca per spegnerli.'} onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)}><Lampada spenta={spento} tinta={t.tinta} /></span><span class="tocca">{t.nome}</span>
+            {:else}<span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : 'Aggiungi agli interessi'}><i style:background={t.tinta}></i>{t.nome}</span>{/if}
             {#if si && segni.has(t.id)}<Segno tema={t} c={segni.get(t.id)} />{/if}
             {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
           </div>{/each}
@@ -71,26 +70,22 @@
   .ripiano.sopra { box-shadow: inset 0 0 0 3px var(--arancio); }
   .cosa strong { display: block; font: 700 20px/1.2 var(--titoli); }
   .cosa span { display: block; margin-top: 3px; font-size: 14px; line-height: 1.35; }
-  .pillole { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-  .pillole > :not(.pil) { grid-column: 1 / -1; justify-self: start; }
+  .pillole { display: flex; flex-wrap: wrap; gap: 8px; }
   .vuoto { font-size: 14px; opacity: .85; }
-  .pil { display: flex; align-items: center; min-width: 0; min-height: 52px; border-radius: 26px; background: #fff; box-shadow: 0 1px 3px rgb(58 15 46 / .28); color: var(--prugna); font-size: 15px; font-weight: 600; cursor: grab; user-select: none; }
+  .pil { display: inline-flex; align-items: center; min-height: 44px; border-radius: 22px; background: #fff; box-shadow: 0 1px 3px rgb(58 15 46 / .28); color: var(--prugna); font-size: 15px; font-weight: 600; cursor: grab; user-select: none; }
   .pil:active { cursor: grabbing; }
   .via { opacity: .4; }
   .spento { background: rgb(255 255 255 / .72); box-shadow: inset 0 0 0 1.5px #8A6F82; }
   .fuori { box-shadow: inset 0 0 0 1px #C9B0C1; color: var(--tenue2); }
   .fuori i { opacity: .45; }
   .pil:is(:hover, :focus-within) { box-shadow: 0 0 0 2px var(--arancio); }
-  .tocca { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 52px; cursor: inherit; }
-  .testo { min-width: 0; line-height: 1.25; }
-  .nome { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .luce { display: grid; flex: none; place-items: center; width: 50px; height: 52px; border-radius: 26px; cursor: pointer; }
+  .tocca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: inherit; }
+  .luce { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 22px; cursor: pointer; }
   .luce:hover :global(.lampada) { box-shadow: 0 0 0 3px #E3D2DD; }
-  .fuori .tocca { padding: 0 18px; cursor: pointer; }
+  .fuori .tocca { padding: 0 16px; cursor: pointer; }
   .pil [role=button]:focus-visible { outline: none; text-decoration: underline; }
-  .togli { display: grid; place-items: center; flex: none; width: 40px; height: 52px; border-radius: 0 26px 26px 0; color: var(--tenue2); font-size: 20px; font-weight: 400; cursor: pointer; }
+  .togli { display: grid; place-items: center; flex: none; width: 36px; height: 44px; border-radius: 0 22px 22px 0; color: var(--tenue2); font-size: 20px; font-weight: 400; cursor: pointer; }
   .togli:is(:hover, :focus-visible) { background: var(--prugna3); color: #fff; }
   i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
-  small { display: flex; gap: 12px; font-size: 13.5px; font-weight: 400; color: var(--tenue2); white-space: nowrap; }
   @media (max-width: 1100px) { .ripiano { grid-template-columns: minmax(0, 1fr); } }
 </style>
