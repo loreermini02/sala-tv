@@ -71,8 +71,8 @@
       {/each}
     </section>
     <div class="lato">
-      <section aria-label="Le tue abitudini su YouTube" class="abitudini"><h2>Le tue abitudini su YouTube</h2><p>{analisi.c ? 'Quando guardi, di che cosa e quali canali tornano. Ultimo caricamento: ' + dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) + '.' : 'Carica la tua cronologia: vedi quando e che cosa guardi, e quanto cambierebbe con ogni regola.'}</p>
-        <div class="fila"><a class="tasto" href="#/analisi">{analisi.c ? 'Riapri l’analisi' : 'Guarda le tue abitudini'}</a>{#if analisi.c}<a class="link" href="#/analisi/nuova">Carica una nuova analisi</a>{/if}</div></section>
+      <section aria-label="Le tue abitudini su YouTube" class="abitudini"><h2>Le tue abitudini su YouTube</h2><p>{analisi.c ? 'In quali giorni e a che ora guardi. Temi e canali li trovi in Interessi. Ultimo caricamento: ' + dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) + '.' : 'Carica la tua cronologia: vedi quando guardi, e quanto cambierebbe con ogni regola.'}</p>
+        <div class="fila"><a class="tasto" href="#/analisi">{analisi.c ? 'Vedi quando guardi' : 'Guarda le tue abitudini'}</a>{#if analisi.c}<a class="link" href="#/analisi/nuova">Carica una nuova analisi</a>{/if}</div></section>
       <section><FineAvvisi /></section></div>
   </div>
 </div>

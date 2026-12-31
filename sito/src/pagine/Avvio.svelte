@@ -8,7 +8,7 @@
   import Copia from '../pezzi/Copia.svelte';
   import EntraEmail from '../pezzi/EntraEmail.svelte';
   import ChiaveYouTube from '../pezzi/ChiaveYouTube.svelte';
-  import Interessi from '../pezzi/Interessi.svelte';
+  import ListaTemi from '../pezzi/ListaTemi.svelte';
   import CercaCanale from '../pezzi/CercaCanale.svelte';
   import CaricaCronologia from '../pezzi/CaricaCronologia.svelte';
   import Effetto from '../pezzi/Effetto.svelte';
@@ -111,15 +111,15 @@
     {:else if sala.passo === 5}
       <h1>Parti da quello che guardi già?</h1><p>Se usi già YouTube, la tua cronologia ti aiuta a scegliere orari, interessi e canali. Se preferisci, li scegli da zero nei prossimi passi.</p>
       {#if analisi.c}<div class="riquadro offri"><strong>La tua cronologia è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guarda = true; }}>Riapri l’analisi</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
-      {:else}<CaricaCronologia fatto={() => { guarda = true; }} /><div class="piede"><button class="tasto largo" onclick={avanti}>Continua senza</button><div class="nota">Se il file arriva dopo, lo carichi da Regole.</div></div>{/if}
+      {:else}<CaricaCronologia fatto={() => { guarda = true; }} /><div class="piede"><button class="tasto largo" onclick={avanti}>Continua senza</button><div class="nota">Se il file arriva dopo, lo carichi da Regole o da Interessi.</div></div>{/if}
     {:else if sala.passo === 6}
       <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. Li cambi quando vuoi, in Regole.</p>
       {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />
         <div class="effetto"><strong>Quanto guarderesti</strong><Effetto r={{ ...generale, giorni: settimana }} carica={() => vai(5)} /></div>{/if}
       <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
     {:else if sala.passo === 7}
-      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. Puoi cambiare idea quando vuoi, in Impostazioni.</p>
-      <Interessi />
+      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. Puoi cambiare idea quando vuoi, in Interessi.</p>
+      <ListaTemi />
       <div class="piede fermo">{#if sala.miei.length}<button class="tasto forte largo" onclick={avanti}>Continua con {conta(sala.miei.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={avanti}>Lo faccio dopo</button>{/if}</div>
     {:else if sala.passo > PASSI}
       <h1>La tua Sala è pronta</h1><p>Dalla cronologia hai già scelto {elenco(fatti.map((n) => SCELTI[n]))}: {fatti.length > 1 ? 'quei passi li ho saltati' : 'quel passo l’ho saltato'}. Puoi cambiare tutto quando vuoi.</p>

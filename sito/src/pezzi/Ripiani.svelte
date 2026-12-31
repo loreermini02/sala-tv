@@ -8,6 +8,8 @@
   // temi: { id, nome, q, tinta }, dal più presente nel periodo.
   let { temi } = $props();
   const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei tuoi video'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
+  // Senza cronologia, o finché i temi non si sanno, ci sono solo gli interessi della Sala.
+  let mostrati = $derived(RIPIANI.filter((r) => r !== 'altri' || analisi.pronti));
   const PRIMI = 12, fermo = matchMedia('(prefers-reduced-motion: reduce)');
   let tutti = $state(false), preso = $state(''), sopra = $state('');
   let di = $derived(Object.groupBy(temi, (t) => analisi.ripiani[t.id]));
@@ -28,7 +30,7 @@
   // Da tastiera: frecce per cambiare ripiano, Invio per i Suggeriti, Canc per rimuovere.
   async function tasto(e, t) {
     const passo = { ArrowUp: -1, ArrowDown: 1 }[e.key], r = analisi.ripiani[t.id];
-    if (passo) { const l = RIPIANI.filter((x) => x !== 'altri' || !analisi.riga.has(t.id)), a = l[l.indexOf(r) + passo]; if (a) analisi.sposta(t.id, a); }
+    if (passo) { const l = mostrati.filter((x) => x !== 'altri' || !analisi.riga.has(t.id)), a = l[l.indexOf(r) + passo]; if (a) analisi.sposta(t.id, a); }
     else if (e.key === 'Enter' || e.key === ' ') analisi.premi(t.id);
     else if (e.key === 'Delete' || e.key === 'Backspace') { if (dentro(r)) analisi.sposta(t.id, 'rimossi'); }
     else return;
@@ -36,7 +38,7 @@
   }
 </script>
 <div bind:this={casa}>
-  {#each RIPIANI as r (r)}{const suoi = $derived(di[r] || [])}{const visti = $derived(r === 'altri' && !tutti ? suoi.slice(0, PRIMI) : suoi)}
+  {#each mostrati as r (r)}{const suoi = $derived(di[r] || [])}{const visti = $derived(r === 'altri' && !tutti ? suoi.slice(0, PRIMI) : suoi)}
     <div class={['ripiano', r, { sopra: preso && sopra === r }]} role="group" aria-label={NOMI[r][0]} data-ripiano={r}
       ondragover={(e) => { if (preso) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; sopra = r; } }} ondragleave={(e) => { if (sopra === r && !e.currentTarget.contains(e.relatedTarget)) sopra = ''; }} ondrop={(e) => e.preventDefault()}>
       <div class="cosa"><strong>{NOMI[r][0]}</strong><span>{NOMI[r][1]}</span><span>{dice(r)}</span></div>
@@ -45,7 +47,7 @@
           <div class={['pil', { spento, fuori: !si, via: preso === t.id }]} role="presentation" draggable="true" data-tema={t.id}
             ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
             <span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : r === 'altri' ? 'Aggiungi agli interessi' : spento ? 'Riattiva i video suggeriti da canali che non segui' : 'Niente video suggeriti da canali che non segui'}>
-              <i style:background={spento ? 'none' : t.tinta}></i>{t.nome}<small>{t.q ? parte(t.q) : analisi.temi.quota.has(t.id) ? 'non in questo periodo' : 'mai aperto'}{spento ? ', Suggeriti spenti' : ''}</small>{#if analisi.inSala(t.id)}<span class="insala">In Sala</span>{/if}</span>
+              <i style:background={spento ? 'none' : t.tinta}></i>{t.nome}<small>{[analisi.pronti && (t.q ? parte(t.q) : analisi.temi.quota.has(t.id) ? 'non in questo periodo' : 'mai aperto'), spento && 'Suggeriti spenti'].filter(Boolean).join(', ')}</small>{#if analisi.pronti && analisi.inSala(t.id)}<span class="insala">In Sala</span>{/if}</span>
             {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
           </div>{/each}
         {#if !suoi.length}<span class="vuoto">{vuoto(r)}</span>{/if}

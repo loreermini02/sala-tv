@@ -12,6 +12,7 @@
   import Elenco from './pagine/Elenco.svelte';
   import Impostazioni from './pagine/Impostazioni.svelte';
   import Regole from './pagine/Regole.svelte';
+  import Interessi from './pagine/Interessi.svelte';
   import Analisi from './pagine/Analisi.svelte';
   import Playlist from './pagine/Playlist.svelte';
   import Foglio from './pezzi/Foglio.svelte';
@@ -22,7 +23,7 @@
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
-  const VOCI = [['home', 'Home'], ['visti', 'Cronologia'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['archivio', 'Archivio']];
+  const VOCI = [['home', 'Home'], ['visti', 'Cronologia'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['archivio', 'Archivio']];
   const RIGHE = {
     rete: ['Supabase non risponde.', 'Le modifiche restano su questo computer e si salvano da sole appena torna.'],
     nonSalvato: ['Non salvato.', 'Una modifica non è arrivata a Supabase. Riprova.'],
@@ -32,7 +33,7 @@
   };
   // Senza internet resta solo quello che un'aggiunta sa mostrare lo stesso, se ce n'è una.
   let ridotta = $derived(!sala.internet && sala.fase === 'dentro' ? aggiunte.senzaRete : null);
-  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 4), ...sue, ...VOCI.slice(4)]);
+  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 5), ...sue, ...VOCI.slice(5)]);
   let sua = $derived(aggiunte.voci.find((v) => v.chiave === (ridotta && !(rotta.pagina === 'video' && (sala.ultima || ridotta.video.has(rotta.id))) ? ridotta.voce : rotta.pagina)));
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
@@ -71,6 +72,7 @@
         {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
         {:else if rotta.pagina === 'playlist'}{#key rotta.id}<Playlist id={rotta.id} />{/key}
         {:else if rotta.pagina === 'regole'}<Regole />
+        {:else if rotta.pagina === 'interessi'}<Interessi />
         {:else if rotta.pagina === 'analisi'}<Analisi />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}

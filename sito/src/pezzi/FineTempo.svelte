@@ -12,7 +12,7 @@
   import Extra from './Extra.svelte';
   let k = $derived(tempo.k), g = $derived(k.generale), adesso = $derived(k.adesso);
   // Un video che si può ancora guardare, grande o piccolo, viene prima: la schermata aspetta che finisca.
-  let su = $derived(g.chiusa && !!tempo.giorno && tempo.sfoglia !== tempo.fine && !['regole', 'impostazioni'].includes(rotta.pagina) && !(tempo.video ? tempo.video.libero : rotta.pagina === 'video') && (g.fasce.length > 0 || !k.altreAperte));
+  let su = $derived(g.chiusa && !!tempo.giorno && tempo.sfoglia !== tempo.fine && !['regole', 'interessi', 'impostazioni'].includes(rotta.pagina) && !(tempo.video ? tempo.video.libero : rotta.pagina === 'video') && (g.fasce.length > 0 || !k.altreAperte));
   let perche = $derived(g.ex.usati > 0 && !g.ex.attivo ? 'Il Time Extra' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finito' : g.giorno.pausa && !g.nome ? 'Oggi la Sala è in pausa' : g.fuori && g.fasce.some((f) => f[1] <= adesso) ? 'La fascia' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finita' : motivo(g));
   let u = $derived(su ? sala.riprendi[0] : null), altre = $derived(su ? k.righe.filter((x) => !x.r.generale && x.c).map(({ r, c }) => ({ r, t: rigaTempo(c, adesso, c.chiusa ? k.riapreRegola(r, c) : null) })) : []);
   const via = () => { tempo.sfoglia = tempo.fine; if (rotta.pagina === 'video') vai('home'); };

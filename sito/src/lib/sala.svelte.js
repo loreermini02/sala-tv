@@ -271,13 +271,6 @@ class Sala {
     this.rifai();
     return this.ritocca(tema, { peso, peso_dal: new Date().toISOString() });
   }
-  // Un tocco per tutto il gruppo: cambia i pesi degli interessi accesi, che poi si correggono uno per uno. Non ne accende altri.
-  pesaTutti(temi, peso) {
-    const prima = this.accesi.filter((i) => temi.includes(i.tema) && i.peso !== peso);
-    if (!prima.length) return;
-    for (const i of prima) this.pesa(i.tema, peso);
-    return () => { this.rifai(); for (const i of prima) this.ritocca(i.tema, { peso: i.peso, peso_dal: i.peso_dal }); };
-  }
   ritocca(tema, d) { this.interessi = this.interessi.map((i) => i.tema === tema ? { ...i, ...d } : i); return this.salva({ t: 'interessi', a: 'update', v: d, dove: { tema } }); }
   // Ogni scelta sui consigli rifà la lista di oggi.
   consiglia(d) {

@@ -45,6 +45,7 @@ class Analisi {
   spento(t) { const i = this.riga.get(t); return this.interruttori[t] ?? (i?.stato === 'spento' || (i?.stato === 'rimosso' && i.era === 'spento')); }
   sposta(t, r) {
     if (!RIPIANI.includes(r) || r === this.ripiani[t] || (r === 'altri' && this.riga.has(t))) return;
+    if (!dentro(r) && !(t in this.partenza)) { const via = ({ [t]: _, ...resto }) => resto; this.mosse = via(this.mosse); this.interruttori = via(this.interruttori); return; }   // aggiunto dalla lista e tolto prima di salvare: non resta niente
     if (r === 'rimossi') this.prima[t] = this.ripiani[t];   // rimesso, torna dov'era
     this.mosse = { ...this.mosse, [t]: r };
   }
@@ -54,9 +55,12 @@ class Analisi {
     else if (r === 'rimossi') this.sposta(t, this.prima[t] ?? this.riga.get(t)?.peso ?? 'automatico');
     else this.interruttori = { ...this.interruttori, [t]: !this.spento(t) };
   }
+  // Dalla lista di tutti i temi: un tocco lo aggiunge o lo toglie. Uno rimosso torna dov'era.
+  scegli(t) { const r = this.ripiani[t]; if (!r) this.sposta(t, 'automatico'); else if (dentro(r)) this.sposta(t, 'rimossi'); else this.premi(t); }
   // Che cosa cambierebbe nella Sala. Un interesse nuovo cambia anche senza toccarlo; uno rimosso prima ancora di entrare no.
   cambia(t) { const i = this.riga.get(t), r = this.ripiani[t]; return this.inSala(t) ? r !== i.peso || this.spento(t) !== (i.stato === 'spento') : dentro(r); }
-  cambiati = $derived(this.pronti ? Object.keys(this.ripiani).filter((t) => this.cambia(t)) : []);
+  cambiati = $derived(Object.keys(this.ripiani).filter((t) => this.cambia(t)));
+  toccato = $derived([this.mosse, this.interruttori, this.spunte].some((x) => Object.keys(x).length > 0));
 
   // ─── I canali ───
   segui(id) { return this.spunte[id] ?? !!sala.canaleDi.get(id)?.seguito; }
@@ -90,7 +94,7 @@ class Analisi {
   mostra(dati, sa) {
     // Se nel frattempo è cambiato il modo di riconoscere i temi, si rifanno; quello che dice YouTube resta buono.
     const buoni = sa?.modello === MODELLO; this.saputi = new Map(sa ? [...sa.di].map(([id, x]) => [id, buoni ? x : { durata: x.durata, short: x.short }]) : []);
-    this.dati = dati; this.periodo = primoPeriodo(storia(this.aperti)); this.dimentica();
+    this.dati = dati; this.periodo = primoPeriodo(storia(this.aperti)); this.spunte = {};   // i canali erano quelli del file di prima, gli interessi scelti restano
     this.conti = this.mancano().length ? { fase: 'chiede', fatti: 0, tot: 0, scarico: 0, perche: '' } : { fase: '', fatti: 0, tot: 0, scarico: 0, perche: '' };
   }
   dimentica() { this.mosse = {}; this.interruttori = {}; this.spunte = {}; this.prima = {}; }
@@ -165,7 +169,7 @@ class Analisi {
   // ─── Salvare ───
   salva() {
     const scelte = [];
-    if (this.pronti) for (const [t, r] of Object.entries(this.ripiani)) {
+    for (const [t, r] of Object.entries(this.ripiani)) {
       const i = this.riga.get(t), stato = this.spento(t) ? 'spento' : 'acceso';
       if (r === 'rimossi') { if (i?.stato !== 'rimosso' || this.mosse[t]) scelte.push({ tema: t, stato: 'rimosso', era: stato, peso: dentro(this.prima[t]) ? this.prima[t] : i?.peso || 'automatico' }); }
       else if (this.cambia(t)) scelte.push({ tema: t, stato, era: null, peso: r });
