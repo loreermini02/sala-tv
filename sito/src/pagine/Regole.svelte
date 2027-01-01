@@ -3,8 +3,9 @@
   let banco = $state.raw({ aperta: null, bozza: null });   // bozza: { r, nuova, avvisa, guaio }
 </script>
 <script>
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { sala } from '../lib/sala.svelte.js';
+  import { rotta } from '../lib/rotta.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { COLORI, daSalvare, dataTxt } from '../lib/orari.js';
   import { controllo, insieme } from '../lib/compatibili.js';
@@ -32,6 +33,9 @@
   }
   async function vedi(id) { await tick(); document.getElementById('regola-' + id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
   function apriDa(id) { if (b && b.r.id !== id) avvisa(); else if (!b) banco = { aperta: id, bozza: null }; vedi(b ? b.r.id : id); }
+
+  // Da Statistiche si arriva sulla regola giusta: #/regole/<id>.
+  if (rotta.id && tempo.scelte.ora.some((r) => r.id === rotta.id)) untrack(() => apriDa(rotta.id));
 
   async function manda(r, togli) {
     // Si mandano solo le regole che cambiano: questa, più quelle a cui si toglie un canale o si copia un'eccezione.

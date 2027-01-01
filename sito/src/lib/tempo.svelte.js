@@ -6,7 +6,7 @@ import { fai } from './rete.js';
 
 const VUOTA = [{ id: '', generale: true, oggi: { giorni: [{}, {}, {}, {}, {}, {}, {}] } }];   // finché non si sa niente non c'è nessun limite
 const FORMATI = new Map();
-function orologio(ms, fuso) {
+export function orologio(ms, fuso) {
   let f = FORMATI.get(fuso);
   if (!f) FORMATI.set(fuso, f = new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
   const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));

@@ -16,6 +16,7 @@
   import Interessi from './pagine/Interessi.svelte';
   import Guida from './pagine/Guida.svelte';
   import Analisi from './pagine/Analisi.svelte';
+  import Statistiche from './pagine/Statistiche.svelte';
   import Playlist from './pagine/Playlist.svelte';
   import Foglio from './pezzi/Foglio.svelte';
   import TempoMenu from './pezzi/TempoMenu.svelte';
@@ -25,7 +26,7 @@
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
-  const VOCI = [['home', 'Home'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['visti', 'Cronologia'], ['archivio', 'Archivio']];
+  const VOCI = [['home', 'Home'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['visti', 'Cronologia'], ['statistiche', 'Statistiche'], ['archivio', 'Archivio']];
   const RIGHE = {
     rete: ['Supabase non risponde.', 'Quello che cambi resta su questo computer e si salva da solo appena risponde.'],
     nonSalvato: ['Forse una modifica non è salvata.', 'Supabase ha dato un errore. Ricarica la pagina: se la modifica manca, rifalla.'],
@@ -35,7 +36,7 @@
   };
   // Senza internet resta solo quello che un'aggiunta sa mostrare lo stesso, se ce n'è una.
   let ridotta = $derived(!sala.internet && sala.fase === 'dentro' ? aggiunte.senzaRete : null);
-  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 5), ...sue, ...VOCI.slice(5)]);
+  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 6), ...sue, ...VOCI.slice(6)]);
   let sua = $derived(aggiunte.voci.find((v) => v.chiave === (ridotta && !(rotta.pagina === 'video' && (sala.ultima || ridotta.video.has(rotta.id))) ? ridotta.voce : rotta.pagina)));
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
@@ -78,6 +79,7 @@
         {:else if rotta.pagina === 'interessi'}<Interessi />
         {:else if rotta.pagina === 'analisi'}<Analisi />
         {:else if rotta.pagina === 'guida'}{#key rotta.id}<Guida solo={rotta.id} />{/key}
+        {:else if rotta.pagina === 'statistiche'}<Statistiche />
         {:else if rotta.pagina === 'impostazioni'}<Impostazioni />
         {:else}<Home />{/if}
         {/if}
@@ -100,7 +102,7 @@
   nav a[aria-current] { background: #6B2456; }
   .fondo { margin-top: auto; }
   .uscita { margin-top: 8px; border-top: 1px solid #6B2456; padding-top: 8px; }
-  .resto { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .resto { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #CDB2C4 transparent; }
   main.conmini { padding-bottom: 300px; }
   .scuro { background: #160811; scrollbar-color: #5C3A4D transparent; }
