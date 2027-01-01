@@ -6,7 +6,7 @@ sed '/^create extension/d' "$qui/../parti/3-ricerca.sql" > "$t/ricerca-locale.sq
 "$bin/initdb" -D "$t/d" -A trust >/dev/null
 "$bin/pg_ctl" -D "$t/d" -o "-k $t -p 5499 -c listen_addresses=" -l "$t/log" -w start >/dev/null
 cd "$qui"
-for f in tabelle ricerca; do
+for f in tabelle ricerca calendario; do
   "$bin/psql" -h "$t" -p 5499 -d postgres -qc "create database $f" 
   sed "s#\\\\i ricerca-locale.sql#\\\\i $t/ricerca-locale.sql#; s#^create role anon;.*#do \$r\$ begin create role anon; create role authenticated; create role service_role bypassrls; exception when duplicate_object then null; end \$r\$;#" "$f.sql" > "$t/$f.sql"
   sed -i.bak "s#\\\\i ../parti/#\\\\i $qui/../parti/#" "$t/$f.sql"
