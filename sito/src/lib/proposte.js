@@ -39,7 +39,7 @@ export function orari(recenti, durata, generale, regole = []) {
   let da = 0; for (let h = 0; h <= 24 - LARGA; h++) if (somma(h, h + LARGA) > somma(da, da + LARGA)) da = h;
   const pieno = per.reduce((m, n, g) => generale.giorni[g].pausa || (m >= 0 && n <= per[m]) ? m : g, -1), quota = Math.round(100 * somma(da, da + LARGA) / suoi.length);
   const idee = [];
-  if (ore[picco] && picco > SERA) idee.push({ id: 'prima', titolo: 'Ti fermi alle ' + picco, perche: 'La sera, tra le ' + picco + ' e le ' + (picco + 1) + ' apri più video che in ogni altra ora.', giorni: solo(APRE, picco) });
+  if (ore[picco] && picco > SERA) idee.push({ id: 'prima', titolo: 'Ti fermi alle ' + picco, perche: 'Di sera apri più video tra le ' + picco + ' e le ' + (picco + 1) + '.', giorni: solo(APRE, picco) });
   idee.push({ id: 'ore', titolo: 'Solo dalle ' + hh(da * 60) + ' alle ' + hh((da + LARGA) * 60 % 1440).replace('00:00', '24:00'), perche: 'Sono le tre ore in cui guardi di più: lì apri ' + quota + ' video su 100.', giorni: solo(da, da + LARGA) });
   if (pieno >= 0) idee.push({ id: 'pausa', titolo: ART(pieno) + GIORNI[pieno] + ' niente video', perche: 'È il giorno in cui ne apri di più, circa ' + conta(Math.round(per[pieno] / (durata / 7))) + '.', giorni: generale.giorni.map((g, i) => i === pieno ? { ...g, pausa: true } : g) });
   const adesso = suoi.filter((v) => v.resta).length;

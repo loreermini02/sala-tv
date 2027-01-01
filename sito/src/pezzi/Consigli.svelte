@@ -7,13 +7,13 @@
   import MenuLingue from './MenuLingue.svelte';
   import Passi from './Passi.svelte';
   import Scelta from './Scelta.svelte';
-  const NUMERI = [['Video suggeriti al giorno', 'consigli_al_giorno', 20, '. Se quelli adatti sono meno, ne vedi meno'], ['Dallo stesso canale', 'consigli_per_canale', 5, ' al giorno'], ['Canali diversi', 'consigli_canali', 10, ' al giorno']];
-  const IN_TEMA = [['molto', 'Molto'], ['normale', 'Normale'], ['poco', 'Più vario']], DICE = { molto: 'I tuoi interessi sono più della metà del video.', normale: 'I tuoi interessi sono almeno un terzo del video.', poco: 'Basta che i tuoi interessi siano un quinto del video. Mai del tutto fuori tema.' };
+  const NUMERI = [['Video suggeriti al giorno', 'consigli_al_giorno', 20, 'È il massimo: se quelli adatti sono pochi, ne vedi meno'], ['Video dallo stesso canale', 'consigli_per_canale', 5, 'Al massimo ogni giorno'], ['Canali diversi', 'consigli_canali', 10, 'Al massimo ogni giorno']];
+  const IN_TEMA = [['molto', 'Molto'], ['normale', 'Normale'], ['poco', 'Più vario']], DICE = { molto: 'Più della metà del video parla dei tuoi interessi.', normale: 'Almeno un terzo del video parla dei tuoi interessi.', poco: 'Basta che un quinto del video parli dei tuoi interessi: i suggerimenti sono più vari, mai del tutto fuori tema.' };
   let imp = $derived(sala.imp), su = $derived(imp.consigli_accesi !== false);
   const nome = (t) => sala.temaDi.get(t)?.nome;
   let oggi = $derived(sala.perTe), canali = $derived(new Set(oggi.map((v) => v.canale)).size), lavora = $derived(sala.daRifare || sala.cerca > 0 || sala.conti.fase === 'scarica' || sala.conti.fase === 'conta');
   let divisi = $derived(elenco([...oggi.reduce((m, v) => m.set(v.perTema, (m.get(v.perTema) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]).map(([t, n]) => minuscola(nome(t) || '') + ' ' + n)));
-  let dice = $derived(!sala.accesi.length ? 'Senza interessi accesi non ti suggerisce niente.' : !sala.lingue.length ? 'Scegli almeno una lingua, altrimenti non ti suggerisce niente.' : lavora ? 'Rifaccio la lista di oggi…'
+  let dice = $derived(!sala.accesi.length ? 'In Interessi non c’è nessun tema con i Suggeriti accesi: non posso suggerirti niente.' : !sala.lingue.length ? 'Scegli almeno una lingua, altrimenti non posso suggerirti niente.' : lavora ? 'Rifaccio la lista di oggi…'
     : !oggi.length ? 'Per oggi non c’è ancora nessun video adatto. Ne cerco altri ogni ora.' : 'Oggi ne vedi ' + oggi.length + (oggi.length > 1 ? ', da ' + (canali === 1 ? 'un canale solo' : canali + ' canali') : '') + '.' + (oggi.length < imp.consigli_al_giorno ? ' Altri adatti per ora non ce ne sono.' : ''));
 </script>
 <section aria-label="Suggeriti">
@@ -21,12 +21,12 @@
   {#if su}
     <div class="due" transition:apre>
       <div>
-        {#each NUMERI as [n, k, max, coda] (k)}<Passi nome={n} nota={'Fino a ' + max + coda} val={imp[k]} noMeno={imp[k] <= 1} noPiu={imp[k] >= max} meno={() => sala.consiglia({ [k]: imp[k] - 1 })} piu={() => sala.consiglia({ [k]: imp[k] + 1 })} />{/each}
+        {#each NUMERI as [n, k, max, coda] (k)}<Passi nome={n} nota={coda} val={imp[k]} noMeno={imp[k] <= 1} noPiu={imp[k] >= max} meno={() => sala.consiglia({ [k]: imp[k] - 1 })} piu={() => sala.consiglia({ [k]: imp[k] + 1 })} />{/each}
       </div>
       <div>
         <div class="riga"><div class="fra"><strong>Quanto in tema</strong><Scelta nome="Quanto in tema" opzioni={IN_TEMA} ora={imp.consigli_in_tema} scegli={(k) => sala.consiglia({ consigli_in_tema: k })} /></div><p class="nota">{DICE[imp.consigli_in_tema]}</p></div>
         <MenuLingue />
-        <div class="riga fra"><span><strong>Di quali temi</strong><span class="nota">Quelli che hai scelto in Interessi</span></span><a class="link" href="#/interessi">Apri Interessi</a></div>
+        <div class="riga fra"><span><strong>Di quali temi</strong><span class="nota">Quelli con i Suggeriti accesi in Interessi</span></span><a class="link" href="#/interessi">Apri Interessi</a></div>
         <div class="oggi" role="status"><strong>{dice}</strong>{#if oggi.length && !lavora}<span class="nota">Divisi così: {divisi}.</span>{/if}</div>
       </div>
     </div>

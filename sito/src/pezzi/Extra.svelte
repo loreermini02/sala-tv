@@ -9,12 +9,12 @@
   let { c, breve = false } = $props();   // breve: solo il pulsante, per la Home
   let aspetto = $state(false), errore = $state(''), x = $derived(c.ex), n = $derived(x.restano - 1);
   let meta = $derived(x.attivo ? sala.perId.get(x.visti.find((id) => !sala.visioni[id]?.visto) || x.visti[0]) : null);
-  async function fai(f) { aspetto = true; errore = ''; try { await f(); } catch (e) { errore = tipoDi(e) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non ci sono riuscita. Riprova.'; } aspetto = false; }
+  async function fai(f) { aspetto = true; errore = ''; try { await f(); } catch (e) { errore = tipoDi(e) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita ad aggiornare il Time Extra. Riprova.'; } aspetto = false; }
 </script>
 {#if x.conf && !c.regolare}<div class="extra">
   {#if x.attivo}{#if meta && !breve}<button class="tasto forte" onclick={() => vai('video/' + meta.id)}>Riprendi da {minuto(meta.vista?.punto || 0)}</button><div>Il Time Extra è ancora aperto per «{meta.titolo}».</div><button class="link" disabled={aspetto} onclick={() => fai(() => tempo.chiudiExtra(c.id))}>Chiudi il Time Extra</button>{/if}
   {:else if x.pronto}<button class={['tasto', breve ? 'chiaro' : 'forte']} disabled={aspetto} onclick={() => fai(() => tempo.usaExtra(c))}>{aspetto ? 'Un momento…' : x.conf.video < Infinity ? (x.conf.video === 1 ? 'Guarda ancora 1 video' : 'Guarda ancora ' + x.conf.video + ' video') : 'Usa ' + tanti(x.conf.minuti) + ' extra'}</button>
-    {#if !breve}<div>{x.conf.video < Infinity && x.conf.minuti < Infinity ? 'Al massimo ' + tanti(x.conf.minuti) + '. ' : ''}{n === 0 ? 'È l’ultimo di oggi.' : (n === 1 ? 'Dopo ne resta un altro' : 'Dopo ne restano altri ' + n) + (x.conf.attesa ? ', a ' + tanti(x.conf.attesa) + ' di distanza.' : '.')}</div>{/if}
+    {#if !breve}<div>{x.conf.video < Infinity && x.conf.minuti < Infinity ? 'Al massimo ' + tanti(x.conf.minuti) + '. ' : ''}{n === 0 ? 'È l’ultimo di oggi.' : (n === 1 ? 'Dopo ne resta un altro' : 'Dopo ne restano altri ' + n) + (x.conf.attesa ? ', con ' + tanti(x.conf.attesa) + ' di attesa.' : '.')}</div>{/if}
   {:else if !breve}<div>{x.restano > 0 && x.prontoAlle < 1440 ? 'Il prossimo Time Extra è pronto alle ' + hh(x.prontoAlle) + '.' : 'Per oggi i Time Extra sono finiti.'}</div>{/if}
   {#if errore}<div role="alert">{errore}</div>{/if}
 </div>{/if}

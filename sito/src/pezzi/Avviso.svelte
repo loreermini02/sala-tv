@@ -37,7 +37,7 @@
     const titolo = m === 0 ? 'Tempo finito' + (di && ' per' + di) : W.inExtra ? 'Il Time Extra' + (di && ' di' + di) + ' finisce tra ' + tanti(m) : W.perLimite || !fine ? (m === 1 ? 'Ti resta 1 minuto per ' : 'Ti restano ' + m + ' minuti per ') + (di.trim() || 'oggi') : 'La fascia' + (di && ' di' + di) + ' finisce tra ' + tanti(m) + ', alle ' + (fine[1] === 1440 ? '24:00' : hh(fine[1]));
     if (nelVideo) return [titolo, !v || v.finito ? '' : m === 0 ? (di ? 'Finisci pure questo video.' : 'Finisci pure questo video, poi la Sala si ferma.') : v.minuti == null ? '' : v.minuti <= m ? 'Questo video lo finisci in tempo.' : sala.imp.finisci_video !== false ? 'Questo video dura di più, ma lo puoi finire.' : 'Questo video non lo finisci: mancano ' + tanti(v.minuti) + '.'];
     const n = sala.home.filter((x) => x.durata && Math.ceil((x.durata - (x.vista?.punto || 0)) / 60) <= m && (!di || tempo.k.diVideo(x.canale, x.id).id === W.c.id)).length;
-    return [titolo, n ? 'In Home ' + (n === 1 ? 'c’è ancora 1 video che ci sta.' : 'ci sono ancora ' + n + ' video che ci stanno.') : di ? 'Nessuno dei suoi video è così breve.' : 'In Home nessun video è così breve.'];
+    return [titolo, n ? 'In Home ' + (n === 1 ? 'c’è 1 video che finisci in tempo.' : 'ci sono ' + n + ' video che finisci in tempo.') : di ? 'Nessuno dei suoi video finisce in tempo.' : 'In Home nessun video finisce in tempo.'];
   });
 </script>
 {#if testo}<div class={['posto', { alto: nelVideo }]} role="status" transition:sale><div class="avviso"><div class="testo"><strong>{testo[0]}</strong>{#if testo[1]}<div>{testo[1]}</div>{/if}</div><button onclick={chiudi}>Ok</button></div></div>{/if}

@@ -5,17 +5,17 @@
   import Copertina from './Copertina.svelte';
   let { canale } = $props();
   let video = $state.raw([]), errore = $state(false);
-  const PERCHE = { titolo: () => 'Fermato dalla regola sul titolo', durata: () => 'Fermato dalla regola sulla durata', lingua: () => 'Fermato dalla regola sulla lingua', formato: (v) => v.formato === 'short' ? 'È uno Short' : 'Fermato dalla regola sul formato',
-    interesse: (v) => { const [t, q] = Object.entries(v.temi || {}).sort((a, b) => b[1] - a[1])[0] || []; return 'Fermato dalla regola sull’interesse' + (t ? ': parla di ' + minuscola(sala.temaDi.get(t)?.nome || '') + ' al ' + q + '%' : ''); },
-    regole: () => 'Non passa le tue regole', limite: () => 'Oltre il massimo: ce n’erano di più vicini ai tuoi interessi', superato: () => 'Il suo posto l’ha preso uno più vicino ai tuoi interessi' };
+  const PERCHE = { titolo: () => 'Escluso dalla regola sul titolo', durata: () => 'Escluso dalla regola sulla durata', lingua: () => 'Escluso dalla regola sulla lingua', formato: (v) => v.formato === 'short' ? 'Escluso perché è uno Short' : 'Escluso dalla regola sul formato',
+    interesse: (v) => { const [t, q] = Object.entries(v.temi || {}).sort((a, b) => b[1] - a[1])[0] || []; return 'Escluso dalla regola sul tema' + (t ? ': parla di ' + minuscola(sala.temaDi.get(t)?.nome || '') + ' al ' + q + '%' : ''); },
+    regole: () => 'Non rispetta le tue regole di ingresso', limite: () => 'Oltre il massimo di video: sono entrati quelli più vicini ai tuoi interessi', superato: () => 'Sostituito da un video più vicino ai tuoi interessi' };
   const attesa = (v) => v.fuori === 'attesa' || v.fuori === 'primi';
   // Si rilegge quando i dati della Sala cambiano: un video può essere entrato, o rimasto fuori.
   $effect(() => { sala.canali; sala.fermati(canale).then((l) => { video = l; errore = false; }, () => { errore = true; }); });
   let fermi = $derived(video.filter((v) => !attesa(v))), aspettano = $derived(video.length - fermi.length);
   function entra(v) { video = video.filter((x) => x !== v); sala.faiEntrare(v); }
 </script>
-{#if aspettano}<p class="nota" role="status">{aspettano === 1 ? 'Un video aspetta' : aspettano + ' video aspettano'} di sapere di cosa parla{aspettano === 1 ? '' : 'no'}. Decido appena ho finito i conti.</p>{/if}
-{#if errore && !video.length}<p class="nota">Non riesco a vedere quali video sono rimasti fuori.</p>{/if}
+{#if aspettano}<p class="nota" role="status">{aspettano === 1 ? 'Un video è' : aspettano + ' video sono'} in attesa: sto riconoscendo il tema per decidere se {aspettano === 1 ? 'entra' : 'entrano'}.</p>{/if}
+{#if errore && !video.length}<p class="nota">Non riesco a caricare i video rimasti fuori. Riprova tra poco.</p>{/if}
 {#if fermi.length}
   <details><summary>Rimasti fuori: {conta(fermi.length)}</summary>
     {#each fermi as v (v.id)}<div class="uno"><span class="mini"><Copertina v={{ ...v, tinta: '#6B5264' }} /></span>

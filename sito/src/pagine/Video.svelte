@@ -151,8 +151,8 @@
   const via = () => { tolto = true; palco.vivo = false; mini ? chiudi() : indietro(); };
   const togli = () => { sala.togli(v); via(); };
   const nonMiPiace = () => { sala.esito(id, 'non_interessa'); via(); };
-  async function segui() { attesa = true; try { await sala.segui((await fai('trova_canale', { p_testo: v.canale })) || { id: v.canale, nome: v.nome, logo: v.logo }); sala.avverti('Ora segui ' + v.nome + '.'); } catch { sala.avverti('Non ci sono riuscita. Riprova tra poco.'); } attesa = false; }
-  const FERMI = { fermo: ['Il player di YouTube non parte', 'Può essere la rete, o qualcosa che blocca YouTube su questo computer.'], rimosso: ['Questo video non c’è più', 'Chi l’ha pubblicato l’ha rimosso o reso privato.'], soloYoutube: ['Si può vedere solo su YouTube', 'Chi l’ha pubblicato non permette di guardarlo fuori da YouTube.'], manca: ['Questo video non è nella Sala', 'Forse l’hai tolto, o non è più tra i suggeriti.'], altrove: ['Stai guardando da un’altra parte', 'La Sala va in un posto solo per volta. Se continui qui, di là si ferma.'] };
+  async function segui() { attesa = true; try { await sala.segui((await fai('trova_canale', { p_testo: v.canale })) || { id: v.canale, nome: v.nome, logo: v.logo }); sala.avverti('Ora segui ' + v.nome + '.'); } catch { sala.avverti('Non sono riuscita a seguire il canale. Riprova tra poco.'); } attesa = false; }
+  const FERMI = { fermo: ['Il player di YouTube non parte', 'Forse manca la rete, o un’estensione del browser blocca YouTube. Controlla e riprova.'], rimosso: ['Questo video non c’è più', 'Chi l’ha pubblicato l’ha rimosso o reso privato.'], soloYoutube: ['Si può vedere solo su YouTube', 'Chi l’ha pubblicato non permette di guardarlo fuori da YouTube.'], manca: ['Questo video non è nella Sala', 'Forse l’hai tolto, o non è più tra i suggeriti.'], altrove: ['Stai già guardando altrove', 'I video partono in un posto solo per volta: forse la Sala è aperta in un’altra scheda o su un altro dispositivo. Se continui qui, di là si ferma.'] };
 </script>
 <section aria-label={mini ? 'Mini-Player' : 'Video'} class={mini ? 'mini' : 'entra'}>
   {#if !mini}<div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button>
@@ -164,7 +164,7 @@
       {#if nonPuo && !guasto}
         <div class="chiuso entra" role="status"><div class="velo"><div><strong>{motivo(c)}</strong><h2>{tempo.k.riapre(c).riapre}</h2></div><Extra {c} /></div></div>
       {:else if modo === 'finito'}
-        <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila">{#if dopo}<button class="tasto forte" onclick={prossimo}>Prossimo in playlist</button>{/if}<button class={['tasto', dopo ? 'scuro' : 'forte']} onclick={mini ? chiudi : indietro}>{mini ? 'Chiudi' : 'Torna indietro'}</button><button class="tasto scuro" onclick={() => avvia(true)}>Riguarda</button></div></div>
+        <div class="fermo entra"><h2>Finito. Non parte nient’altro.</h2><div class="fila">{#if dopo}<button class="tasto forte" onclick={prossimo}>Prossimo in playlist</button>{/if}<button class={['tasto', dopo ? 'scuro' : 'forte']} onclick={mini ? chiudi : indietro}>{mini ? 'Chiudi' : 'Torna indietro'}</button><button class="tasto scuro" onclick={() => avvia(true)}>Guarda di nuovo</button></div></div>
       {:else if !sala.internet && !va && !proprio}
         <div class="fermo entra" role="status"><h2>Manca la connessione</h2><p>{punto > 20 ? 'Quando torna, riprendi da ' + minuto(punto) + '.' : 'Quando torna, puoi guardarlo.'}</p></div>
       {:else if FERMI[modo]}
@@ -178,12 +178,12 @@
     {:else if v}
       <div class="comandi">
         <div class="vel" role="group" aria-label="Velocità"><button aria-label="Rallenta" disabled={vel <= .5} onclick={() => velocita(-1)}>−</button><button class="ora" aria-label="Velocità {vel}, torna normale" onclick={() => velocita(0)}>{String(vel).replace('.', ',')}×</button><button aria-label="Accelera" disabled={vel >= 2} onclick={() => velocita(1)}>+</button></div>
-        <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', oggi ne hai ' + c.puoi : '') : ''}</span>
+        <span class="manca">{modo === 'finito' ? 'Finito' : manca != null ? (manca < 60 ? 'Manca meno di un minuto' : 'Mancano ' + durata(manca)) + (vel !== 1 ? ' a questa velocità' : '') + (!scaduto && c && minuti > c.puoi ? ', ma oggi te ne restano ' + c.puoi + ' min' : '') : ''}</span>
         {#if vivo}<button class="tasto scuro riduci" title="Mini-Player (I)" onclick={indietro}><Icona nome="riduci" />Mini-Player</button>{/if}
         {#if sala.fase === 'dentro'}<span class="segna"><Segnalibro {v} testo="Playlist" /></span>{/if}
       </div>
       {#if nero && sala.internet && !proprio}<div class="nero" role="status" transition:apre><div><strong>Vedi lo schermo nero?</strong> Forse un’estensione che blocca le pubblicità ferma anche il video. Disattivala per questo sito, poi ricarica.</div><button class="tasto" onclick={() => location.reload()}>Ricarica</button></div>{/if}
-      {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Sei al {sala.imp.soglia_visto}%: ora è in Cronologia.</div>{/if}
+      {#if appenaVisto && modo !== 'finito'}<div class="appena" role="status" transition:apre>Hai superato il {sala.imp.soglia_visto}%: il video ora conta come visto.</div>{/if}
       <div class="info">
         <div>
           <h1>{v.titolo}</h1>
@@ -192,15 +192,15 @@
           {#if dettagli?.descrizione}<details><summary>Descrizione</summary><div class="descr">{dettagli.descrizione}</div></details>{/if}
         </div>
         <aside>
-          {#if consiglio}<div class="fatto"><span>Perché qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}{#if consiglio.perche}<small class="motivo">{sala.motivo(consiglio.perche)}</small>{/if}</strong></div>{/if}
+          {#if consiglio}<div class="fatto"><span>Perché è qui</span><strong>È in tema con {sala.temaDi.get(consiglio.tema)?.nome}{#if consiglio.perche}<small class="motivo">{sala.motivo(consiglio.perche)}</small>{/if}</strong></div>{/if}
           <div class="fatto"><span>Dura</span><strong>{durata(v.durata)}</strong></div>
           <div class="fatto"><span>Uscito</span><strong>{quando(v.pubblicato)}</strong></div>
           {#if v.lingua}<div class="fatto"><span>Lingua</span><strong>{lingua(v.lingua)}</strong></div>{/if}
           <div class="fatto"><span>Playlist</span><strong>{sala.playlist.filter((p) => p.ids.includes(id)).map((p) => p.nome).join(', ') || 'Nessuna'}</strong></div>
           <div class="fatto"><span>Stato</span><Stato {v} lungo /></div>
-          <div class="fatto temi"><span>Di cosa parla</span><div>{#each v.top.slice(0, 4).filter((t) => t[1] >= 3) as [t, q] (t)}<div class="tema"><span>{sala.temaDi.get(t)?.nome}</span><b>{q}%</b><i><i style:width="{q}%"></i></i></div>{:else}<strong>Lo sto ancora capendo</strong>{/each}{#if v.top.length}<small>{v.top[0][1] < 30 ? 'Nessun tema spicca. ' : ''}Calcolato dalla Sala, non da YouTube.</small>{/if}</div></div>
+          <div class="fatto temi"><span>Di cosa parla</span><div>{#each v.top.slice(0, 4).filter((t) => t[1] >= 3) as [t, q] (t)}<div class="tema"><span>{sala.temaDi.get(t)?.nome}</span><b>{q}%</b><i><i style:width="{q}%"></i></i></div>{:else}<strong>Non ancora riconosciuto</strong>{/each}{#if v.top.length}<small>{v.top[0][1] < 30 ? 'Nessun tema prevale. ' : ''}Percentuali calcolate dalla Sala, non da YouTube.</small>{/if}</div></div>
           <div class="fila azioni">
-            <button class="link" onclick={() => { appenaVisto = false; sala.segnaVisto(v, v.stato !== 'visto'); }}>{v.stato === 'visto' ? 'Rimetti tra i da vedere' : 'Segna come visto'}</button>
+            <button class="link" onclick={() => { appenaVisto = false; sala.segnaVisto(v, v.stato !== 'visto'); }}>{v.stato === 'visto' ? 'Segna come da vedere' : 'Segna come visto'}</button>
             {#if consiglio}<button class="link" onclick={nonMiPiace}>Non mi interessa</button>
             {:else}{#if v.stato === 'nuovo' || v.stato === 'archivio'}<button class="link" onclick={() => sala.archivia(v, v.stato !== 'archivio')}>{v.stato === 'archivio' ? 'Rimetti in Home' : 'Archivia'}</button>{/if}<button class="link" onclick={togli}>Togli dalla Sala</button>{/if}
           </div>

@@ -17,9 +17,9 @@
   import Temi from '../pezzi/Temi.svelte';
   let { solo = '', fine = null } = $props();
   const TESTI = {
-    orari: ['Quando vuoi guardare?', 'Qualche idea dalla tua routine. Accanto vedi quanti video ne resterebbero, con le abitudini degli ultimi 3 mesi.'],
-    interessi: ['Che cosa conta di più per te?', 'Ho messo in Auto i temi che guardi spesso. Porta in alto quelli a cui vuoi dare spazio, togli quelli che guardi per abitudine.'],
-    canali: ['Quali canali vuoi ritrovare?', 'Sono quelli che tornano più spesso e parlano dei temi che hai scelto. Spunta quelli da seguire nella Sala.']
+    orari: ['Quando vuoi guardare?', 'Ecco qualche idea dalla tua cronologia di YouTube. Accanto a ognuna vedi quanti video apriresti a settimana, con le abitudini degli ultimi 3 mesi.'],
+    interessi: ['Che cosa conta di più per te?', 'Ho messo in Auto i temi che guardi spesso: lì decide la Sala quanto contano. Trascina in alto quelli a cui vuoi dare più spazio, togli quelli che guardi solo per abitudine.'],
+    canali: ['Quali canali vuoi seguire nella Sala?', 'Sono quelli che apri più spesso su YouTube e che parlano dei temi che hai scelto. Spunta quelli da seguire nella Sala.']
   };
   analisi.apri();
   let passo = $state(untrack(() => PASSI.includes(solo) ? solo : guida.restano[0] || 'orari')), scelto = $state.raw({}), cima = $state();
@@ -45,19 +45,19 @@
     const g = tempo.scelte.ora.find((r) => r.generale), detto = nome;
     provo = true;
     try { await tempo.salva([{ id: g.id, nome: g.nome, colore: g.colore, versione: g.versione, dati: daSalvare({ ...g, giorni }) }]); dopo(detto); }
-    catch (e) { errore = tipoDi(e) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvarli. Riprova.'; if (tipoDi(e) === 'cambiata') tempo.sincronizza().catch(() => {}); }
+    catch (e) { errore = tipoDi(e) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvare gli orari. Riprova.'; if (tipoDi(e) === 'cambiata') tempo.sincronizza().catch(() => {}); }
     provo = false;
   }
   const torna = () => { if (quale > 0 && !solo) passo = PASSI[quale - 1]; else if (fine) fine(null); else indietro(); };
-  const RIGHE = [['orari', 'Orari', 'Li cambi in Regole', 'regole'], ['interessi', 'Interessi', 'Li cambi in Interessi', 'interessi'], ['canali', 'Canali', 'Li ritrovi in Canali', 'canali']];
+  const RIGHE = [['orari', 'Orari', 'Li cambi in Regole', 'regole'], ['interessi', 'Interessi', 'Li cambi in Interessi', 'interessi'], ['canali', 'Canali', 'Li cambi in Canali', 'canali']];
 </script>
 {#if !analisi.letta}<div class="pagina"></div>
-{:else if !analisi.c}<div class="pagina entra"><h1>Prima serve la cronologia</h1><p class="sotto">Le proposte vengono da quello che guardi su YouTube.</p><div class="fila spazio"><button class="tasto forte" onclick={() => vai('analisi/nuova')}>Carica la cronologia</button></div></div>
+{:else if !analisi.c}<div class="pagina entra"><h1>Prima serve la cronologia di YouTube</h1><p class="sotto">Le proposte vengono da quello che guardi su YouTube.</p><div class="fila spazio"><button class="tasto forte" onclick={() => vai('analisi/nuova')}>Carica la cronologia</button></div></div>
 {:else if passo === 'fatto'}
   <div class="pagina entra"><div class="stretta">
-    <h1>Fatto</h1><p class="sotto">La Sala parte da quello che guardi, con le scelte che hai fatto tu.</p>
+    <h1>Fatto</h1><p class="sotto">Ecco che cosa hai scelto. Puoi cambiare tutto quando vuoi.</p>
     <Importo />
-    <div class="righe">{#each RIGHE as [k, t, dove, p] (k)}<div><span><strong>{t}</strong><span class="nota">{scelto[k] || (guida.restano.includes(k) ? 'Sto ancora riconoscendo i temi. Te lo dico in Home quando ho finito' : 'Niente di nuovo')}</span></span><a class="link" href="#/{p}">{dove}</a></div>{/each}</div>
+    <div class="righe">{#each RIGHE as [k, t, dove, p] (k)}<div><span><strong>{t}</strong><span class="nota">{scelto[k] || (guida.restano.includes(k) ? 'Sto ancora riconoscendo i temi. Te lo dico in Home quando ho finito' : 'Nessuna modifica')}</span></span><a class="link" href="#/{p}">{dove}</a></div>{/each}</div>
     <button class="tasto forte largo" onclick={() => vai('home')}>Vai alla Home</button>
   </div></div>
 {:else}
@@ -69,9 +69,9 @@
     </div>{/key}
     <div class="piede">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}
       <button class="tasto forte" disabled={provo} onclick={avanti}>{si}</button>
-      {#if passo === 'interessi' && !analisi.pronti}<span class="nota">Se non vuoi aspettare vai avanti: quando so i temi te lo dico in Home.</span>
+      {#if passo === 'interessi' && !analisi.pronti}<span class="nota">Puoi andare avanti senza aspettare: quando ho riconosciuto i temi te lo dico in Home.</span>
       {:else if (passo === 'orari' && giorni) || (passo === 'interessi' && temi) || (passo === 'canali' && (nuovi || via))}<button class="link" disabled={provo} onclick={() => dopo('')}>Salta</button>{/if}
-      {#if passo === 'orari' && giorni}<span class="nota">Vale per tutti i canali senza una regola loro.</span>{/if}</div>
+      {#if passo === 'orari' && giorni}<span class="nota">Questi orari valgono per tutti i canali senza una regola loro.</span>{/if}</div>
   </div>
 {/if}
 <style>

@@ -74,7 +74,7 @@
   </table>{/each}</div>
   {#if resto.length}<button class={['altri', { via: su !== null && su !== '' && !dentro(su), su: su === '' }]} aria-pressed={fermo === ''} onpointerenter={() => { sopra = ''; }} onpointerleave={() => { sopra = null; }} onclick={() => tieni('')}>
     <span class="capo"><i style:background={GRIGIO}></i>{ALTRI.nome}{#each resto as x (x.dove)}<span><b>{parte(x.q)}</b> {x.dove}</span>{/each}</span>
-    {#if altri.length}<small>Visti per meno del {Math.round(ENTRA * 100)}% ciascuno: {altri.join(', ')}.</small>{/if}{#if incerti}<small>{altri.length ? 'Ci sono anche i video' : 'Sono i video'} di cui non riconosco il tema.</small>{/if}
+    {#if altri.length}<small>Ognuno è meno del {Math.round(ENTRA * 100)}% dei video: {altri.join(', ')}.</small>{/if}{#if incerti}<small>{altri.length ? 'Ci sono anche i video' : 'Sono i video'} di cui non riconosco il tema.</small>{/if}
   </button>{/if}
 </div>
 <style>

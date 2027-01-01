@@ -40,11 +40,11 @@
     const ref = url.trim().toLowerCase().match(/^(?:https?:\/\/)?([a-z0-9-]+)\.supabase\.co(?:\/|$)|\/dashboard\/project\/([a-z0-9]+)/), u = ref && 'https://' + (ref[1] || ref[2]) + '.supabase.co', k = chiave.trim();
     if (!u) { errore = 'Scrivi l’indirizzo completo, per esempio https://abcd1234.supabase.co.'; return; }
     if (k.startsWith('sb_secret_')) { errore = 'Questa è la chiave segreta, che apre tutto il progetto. Usa quella pubblica, che inizia con sb_publishable_.'; return; }
-    if (!/^sb_publishable_\S{4,}$/.test(k)) { errore = 'La chiave pubblica inizia con sb_publishable_.'; return; }
+    if (!/^sb_publishable_\S{4,}$/.test(k)) { errore = 'Questa non è la chiave pubblica: quella inizia con sb_publishable_.'; return; }
     provo = true;
     try {
       const v = await prova({ url: u, chiave: k });
-      if (v < VERSIONE) errore = gia ? 'Il progetto risponde, ma dentro non c’è una Sala aggiornata. Torna indietro e tocca Comincia.' : 'Il progetto risponde, ma le tabelle non ci sono o sono vecchie. Copia lo schema del punto 2 e avvialo nell’SQL Editor.';
+      if (v < VERSIONE) errore = gia ? 'Il progetto risponde, ma dentro non c’è una Sala aggiornata. Torna indietro e premi Comincia: ti guida a crearla o aggiornarla.' : 'Il progetto risponde, ma le tabelle non ci sono o sono vecchie. Copia lo schema del punto 2, incollalo nell’SQL Editor e premi Run.';
       else { await sala.cambia({ url: u, chiave: k }); gia = false; vai(3); }
     } catch (x) { errore = x.message === 'chiave' ? 'Supabase non accetta questa chiave. Copiala di nuovo dal pulsante Connect.' : 'Il progetto non risponde. Controlla l’indirizzo e, se è in pausa, riattivalo su supabase.com.'; }
     provo = false;
@@ -59,7 +59,7 @@
     if (!limiti && !limitata(generale)) return avanti();
     provo = true;
     try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false })) }) }]); if (!limiti) settimana = null; avanti(); }
-    catch (x) { errore = tipoDi(x) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvarli. Riprova.'; if (tipoDi(x) === 'cambiata') tempo.sincronizza().catch(() => {}); }
+    catch (x) { errore = tipoDi(x) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvare gli orari. Riprova.'; if (tipoDi(x) === 'cambiata') tempo.sincronizza().catch(() => {}); }
     provo = false;
   }
   function apriSala() { localStorage.setItem('sala:avvio', 'fatto'); location.hash = '#/home'; sala.fase = 'dentro'; sala.lavora(); }
@@ -82,26 +82,26 @@
   {#key sala.passo + (gia ? 10 : 0) + (inviata ? 20 : 0) + (importa ? 40 : 0) + (ho ? 80 : 0)}
   <div class="colonna corpo entra">
     {#if gia}
-      <h1>Ritrova la tua Sala</h1><p>Canali, interessi e video visti sono già nel tuo Supabase. Bastano i dati che hai usato la prima volta.</p>
-      <form novalidate onsubmit={controlla}>{@render campi()}<div class="nota">Li trovi in Supabase con il pulsante Connect.</div>{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo}>{provo ? 'Controllo…' : 'Continua'}</button></form>
+      <h1>Ritrova la tua Sala</h1><p>Canali, interessi e video visti sono già nel tuo Supabase. Per collegarti servono l’indirizzo e la chiave pubblica che hai usato la prima volta.</p>
+      <form novalidate onsubmit={controlla}>{@render campi()}<div class="nota">Li trovi nel tuo progetto Supabase, premendo Connect.</div>{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo}>{provo ? 'Controllo…' : 'Continua'}</button></form>
     {:else if sala.passo === 1}
-      <h1>I tuoi video, alle tue regole</h1><p>Qui trovi solo i video dei canali che scegli tu, più qualcuno suggerito da canali che non segui, in tema con i tuoi interessi. Niente home infinita.</p>
-      <div class="riquadro due"><div>Prima servono due cose tue. Si creano una volta sola, e ti guido nei prossimi passi.</div><div><strong>Un progetto Supabase</strong><div>La Sala non ha un archivio suo: canali e video visti stanno lì, e li vedi solo tu.</div></div><div><strong>Una chiave di YouTube</strong><div>Serve per cercare i canali e sapere quanto durano i video.</div></div></div>
+      <h1>I tuoi video, alle tue regole</h1><p>La Sala è un modo di guardare YouTube senza home infinita: trovi i video dei canali che scegli tu, più qualche suggerimento da altri canali sui temi che ti interessano.</p>
+      <div class="riquadro due"><div>Per cominciare servono due cose, gratuite. Si creano una volta sola: ti guido nei prossimi passi.</div><div><strong>Un progetto Supabase</strong><div>È un database online: ci stanno i tuoi canali e i video visti, e li vedi solo tu.</div></div><div><strong>Una chiave di YouTube</strong><div>È un codice di Google: serve per cercare i canali e sapere quanto durano i video.</div></div></div>
       <div class="piede"><button class="tasto forte largo" onclick={() => vai(2)}>Comincia</button><button class="tasto vuoto largo" onclick={() => { gia = true; errore = ''; }}>Ho già una Sala</button></div>
     {:else if sala.passo === 2}
       <h1>Collega Supabase</h1><p>È il posto dove la Sala tiene i tuoi dati.</p>
       <form novalidate onsubmit={controlla}>
         <ol class="passi">
           <li><div><h3>Crea un progetto</h3><div>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>. È gratis.</div></div></li>
-          <li><div><h3>Crea le tabelle</h3><div>Copia lo schema, incollalo nell’SQL Editor del progetto e avvialo.</div><Copia testo="Copia lo schema" fatto="Schema copiato" prendi={schema} /></div></li>
-          <li><div><h3>Scrivi l’indirizzo della Sala</h3><div>In Authentication, URL Configuration, incollalo in Site URL. Serve per tornare qui dall’email di accesso.</div><Copia testo="Copia {SITO.replace(/^https?:\/\//, '')}" fatto="Indirizzo copiato" prendi={() => SITO} /></div></li>
-          <li><div><h3>Incolla qui i suoi dati</h3><div>Li trovi con il pulsante Connect.</div>{@render campi()}</div></li>
+          <li><div><h3>Crea le tabelle</h3><div>Copia lo schema, incollalo nell’SQL Editor del progetto e premi Run.</div><Copia testo="Copia lo schema" fatto="Schema copiato" prendi={schema} /></div></li>
+          <li><div><h3>Scrivi l’indirizzo della Sala</h3><div>Copialo, poi in Supabase apri Authentication, URL Configuration e incollalo in Site URL. Così il link dell’email di accesso ti riporta qui.</div><Copia testo="Copia {SITO.replace(/^https?:\/\//, '')}" fatto="Indirizzo copiato" prendi={() => SITO} /></div></li>
+          <li><div><h3>Incolla qui indirizzo e chiave</h3><div>Nel progetto Supabase premi Connect: trovi tutti e due.</div>{@render campi()}</div></li>
         </ol>
         {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
         <button class="tasto forte largo" disabled={provo}>{provo ? 'Controllo…' : 'Controlla e continua'}</button>
       </form>
     {:else if sala.passo === 3}
-      {#if !inviata}<h1>Entra con la tua email</h1><p>Niente password: ti arriva un link da toccare.</p>{/if}
+      {#if !inviata}<h1>Entra con la tua email</h1><p>Niente password: ti arriva un’email con un link che ti fa entrare.</p>{/if}
       <EntraEmail bind:inviata />
     {:else if sala.passo === 4}
       <h1>Collega YouTube</h1><p>Con una chiave tua la Sala cerca i canali e sa quanto durano i video. È gratis e si fa una volta sola, con il tuo account Google.</p>
@@ -111,33 +111,33 @@
         <li><div><h3>Crea la chiave</h3><div>In Credenziali crea una chiave API e limitala a YouTube Data API v3. Poi incollala qui.</div><div class="campi"><ChiaveYouTube largo testo="Controlla e continua" fatto={() => vai(5)} /></div></div></li>
       </ol>
     {:else if sala.passo === 5}
-      {#if analisi.c}<h1>Parti da quello che guardi già</h1><p>Dalla tua cronologia ti propongo orari, interessi e canali. Poi scegli tu.</p>
-        <div class="riquadro offri"><strong>La tua cronologia è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guida.comincia(); guarda = true; }}>Vedi le proposte</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
+      {#if analisi.c}<h1>Parti da quello che guardi già</h1><p>Dalla tua cronologia di YouTube ti propongo orari, interessi e canali. Poi scegli tu.</p>
+        <div class="riquadro offri"><strong>La tua cronologia di YouTube è già qui</strong><div>Ultimo caricamento: {dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}. Resta in questo browser.</div><button class="tasto bianco" onclick={() => { guida.comincia(); guarda = true; }}>Vedi le proposte</button></div><div class="piede"><button class="tasto forte largo" onclick={avanti}>Continua</button></div>
       {:else if ho}<h1>Carica il file di Google</h1><p>Lo leggo qui, sul tuo computer, e ti propongo orari, interessi e canali.</p>
         <CaricaCronologia fatto={() => { ho = false; guida.comincia(); guarda = true; }} />
       {:else}<h1>Parti da quello che guardi già?</h1><p>Con la tua cronologia di YouTube ti propongo orari, interessi e canali su misura. Google ci mette un po’ a prepararla: chiedila adesso, e intanto vai avanti.</p>
         <ol class="passi">
-          <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
-          <li><div><h3>Vai avanti senza aspettare</h3><div>Di solito il file arriva in giornata. Nei prossimi passi scegli a mano da dove partire.</div></div></li>
+          <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> togli la spunta a tutto tranne YouTube, e di YouTube tieni cronologia e iscrizioni. Poi in «Più formati», alla voce Cronologia, scegli JSON.</div></div></li>
+          <li><div><h3>Vai avanti senza aspettare</h3><div>Di solito il file arriva in giornata. Nei prossimi passi fai intanto le prime scelte a mano.</div></div></li>
           <li><div><h3>Caricalo quando arriva</h3><div>Te lo ricordo io in Home. Da lì vedi le proposte e correggi quello che vuoi.</div></div></li>
         </ol>
         <div class="piede"><button class="tasto forte largo" onclick={() => { guida.chiedi(); avanti(); }}>Ho chiesto il file, continua</button><button class="tasto vuoto largo" onclick={() => { ho = true; }}>Ho già il file</button><button class="link" onclick={() => { guida.lascia(); avanti(); }}>Continua senza</button></div>{/if}
     {:else if sala.passo === 6}
-      <h1>Quando vuoi guardare?</h1><p>Tocca un giorno per scegliere fasce e limite, poi copialo sugli altri. {guida.chiesto ? 'Per ora basta un’idea: quando arriva il file ti propongo orari dalla tua routine.' : 'Li cambi quando vuoi, in Regole.'}</p>
+      <h1>Quando vuoi guardare?</h1><p>Premi un giorno per scegliere in quali ore e per quanto tempo puoi guardare, poi copialo sugli altri. {guida.chiesto ? 'Per ora basta un’idea: quando arriva il file ti propongo orari dalla tua routine.' : 'Li cambi quando vuoi, in Regole.'}</p>
       {#if settimana}<Settimana subito bind:storto giorni={settimana} cambia={(ii, d) => { settimana = settimana.map((g, i) => ii.includes(i) ? { ...g, ...d } : g); errore = ''; }} />
         <div class="effetto"><strong>Quanto guarderesti</strong><Effetto r={{ ...generale, giorni: settimana }} carica={() => vai(5)} /></div>{/if}
       <div class="piede fermo">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo || !settimana} onclick={() => orari(true)}>{provo ? 'Salvo…' : 'Continua'}</button><button class="link" disabled={provo} onclick={() => orari(false)}>Salta, per ora nessun limite</button></div>
     {:else if sala.passo === 7}
-      <h1>Che cosa ti interessa?</h1><p>Decide quali video ti suggerisce la Sala da canali che non segui. {guida.chiesto ? 'Bastano due o tre temi: con il file ti propongo gli altri.' : 'Puoi cambiare idea quando vuoi, in Interessi.'}</p>
+      <h1>Che cosa ti interessa?</h1><p>Dai temi che scegli dipendono l’ordine dei video in Home e quelli che ti suggerisco da canali che non segui. {guida.chiesto ? 'Bastano due o tre temi: con il file ti propongo gli altri.' : 'Puoi cambiare idea quando vuoi, in Interessi.'}</p>
       <ListaTemi />
       <div class="piede fermo">{#if sala.miei.length}<button class="tasto forte largo" onclick={avanti}>Continua con {conta(sala.miei.length, 'interesse', 'interessi')}</button>{:else}<button class="link" onclick={avanti}>Lo faccio dopo</button>{/if}</div>
     {:else if sala.passo > PASSI}
-      <h1>La tua Sala è pronta</h1><p>Dalla cronologia hai già scelto {elenco(fatti.map((n) => SCELTI[n]))}: {fatti.length > 1 ? 'quei passi li ho saltati' : 'quel passo l’ho saltato'}. Puoi cambiare tutto quando vuoi.</p>
+      <h1>La tua Sala è pronta</h1><p>Dalla cronologia di YouTube hai già scelto {elenco(fatti.map((n) => SCELTI[n]))}: {fatti.length > 1 ? 'quei passi li ho saltati' : 'quel passo l’ho saltato'}. Puoi cambiare tutto quando vuoi.</p>
       <Importo />
       <div class="piede"><button class="tasto forte largo" disabled={sala.importo?.va} onclick={apriSala}>Apri la Sala con {conta(sala.seguiti.length, 'canale', 'canali')}</button></div>
     {:else if importa}<Importa fatto={() => { importa = false; }} />
     {:else}
-      <h1>Scegli i primi canali</h1><p>Cercali per nome o incolla il link. Se ne aggiungono altri quando vuoi, in Canali.</p>
+      <h1>Scegli i primi canali</h1><p>Sono quelli di cui vedrai i video nuovi. Cercali per nome o incolla il link; ne aggiungi altri quando vuoi, in Canali.</p>
       <Importo />
       {#if !sala.importo}<div class="riquadro offri"><strong>Segui già dei canali su YouTube?</strong><div>Scarichi l’elenco da Google e scegli quali tenere, tutti in una volta.</div><button class="tasto bianco" onclick={() => { importa = true; }}>Importa da YouTube</button></div>{/if}
       <CercaCanale />

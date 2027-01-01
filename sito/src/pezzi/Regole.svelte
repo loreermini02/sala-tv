@@ -8,7 +8,7 @@
   import SceltaTemi from './SceltaTemi.svelte';
   // generali: le regole per tutti i canali, a parole; apriGenerali le mostra.
   let { canale = null, generali = '', apriGenerali } = $props();
-  const CAMPI = { titolo: ['Titolo', [['si', 'contiene'], ['no', 'non contiene']], ''], durata: ['Durata', [['piu', 'più di'], ['meno', 'meno di']], '10'], lingua: ['Lingua', [['si', 'è'], ['no', 'non è']], 'it'], formato: ['Formato', [['no', 'non è'], ['si', 'è']], 'short'], interesse: ['Interesse', [['si', 'include'], ['no', 'non include']], ''] };
+  const CAMPI = { titolo: ['Titolo', [['si', 'contiene'], ['no', 'non contiene']], ''], durata: ['Durata', [['piu', 'più di'], ['meno', 'meno di']], '10'], lingua: ['Lingua', [['si', 'è'], ['no', 'non è']], 'it'], formato: ['Formato', [['no', 'non è'], ['si', 'è']], 'short'], interesse: ['Tema', [['si', 'include'], ['no', 'non include']], ''] };
   const FORMATI = [['short', 'Short'], ['diretta', 'diretta'], ['video', 'video normale']], PERIODI = [['giorno', 'al giorno'], ['settimana', 'a settimana'], ['mese', 'al mese']];
   let c = $derived(sala.canaleDi.get(canale)), regole = $derived(sala.filtri.filter((f) => (f.canale || null) === canale));
   let cursore = $derived(c?.quanti || 21);
@@ -17,12 +17,12 @@
 </script>
 <div class="riquadro">
   {#if c}
-    <div class="quanti"><div class="fila tra"><strong>Quanti video</strong><span class="limite">{cursore > 20 ? 'Nessun limite' : cursore + ' ' + PERIODI.find((p) => p[0] === c.ogni)[1]}</span></div>
+    <div class="quanti"><div class="fila tra"><strong>Quanti video al massimo</strong><span class="limite">{cursore > 20 ? 'Nessun limite' : cursore + ' ' + PERIODI.find((p) => p[0] === c.ogni)[1]}</span></div>
       <input type="range" min="1" max="21" step="1" value={cursore} aria-label="Quanti video, da 1 a nessun limite" aria-valuetext={cursore > 20 ? 'Nessun limite' : String(cursore)} oninput={(e) => { cursore = +e.currentTarget.value; }} onchange={() => sala.canale(c.id, { quanti: cursore > 20 ? 0 : cursore })}>
-      {#if cursore <= 20}<div class="gruppo" role="group" aria-label="Ogni quanto">{#each PERIODI as [k, nome] (k)}<button aria-pressed={c.ogni === k} onclick={() => sala.canale(c.id, { ogni: k })}>{nome}</button>{/each}</div><p class="nota">Se ne escono di più, entrano i più vicini ai tuoi interessi. Uno più adatto prende il posto di un altro, se non l’hai aperto né messo in una playlist.</p>{/if}
+      {#if cursore <= 20}<div class="gruppo" role="group" aria-label="Ogni quanto">{#each PERIODI as [k, nome] (k)}<button aria-pressed={c.ogni === k} onclick={() => sala.canale(c.id, { ogni: k })}>{nome}</button>{/each}</div><p class="nota">Se ne escono di più, entrano i più vicini ai tuoi interessi. Un video più adatto può prendere il posto di uno già entrato, ma non di quelli che hai aperto o messo in una playlist.</p>{/if}
     </div>
   {/if}
-  <strong>Quali video</strong>
+  <strong>Quali video entrano</strong>
   {#each insieme.gruppi as g, i (g.n)}
     {#if i}{@render unione(insieme.tra, i === 1, (tra) => sala.unisci(canale, { tra }), 'i gruppi', insieme.gruppi.length)}{/if}
     <div class={['gruppone', { tanti }]} role="group" aria-label={tanti ? 'Gruppo ' + (i + 1) : 'Regole'}>
@@ -30,12 +30,12 @@
         {#if k}{@render unione(g.lega, k === 1, (lega) => sala.unisci(canale, { lega }, g.n), 'le regole', g.regole.length)}{/if}
         {@render una(r)}
       {/each}
-      <button class="tasto vuoto" onclick={() => sala.altraRegola(canale, g.n)}><Icona nome="piu" lato={16} spesso={2.6} />Regola</button>
+      <button class="tasto vuoto" onclick={() => sala.altraRegola(canale, g.n)}><Icona nome="piu" lato={16} spesso={2.6} />Aggiungi regola</button>
     </div>
-  {:else}<p class="nota">{canale ? 'Nessuna regola solo per questo canale.' : 'Nessuna regola: entrano tutti.'}</p>{/each}
-  <button class="tasto vuoto" onclick={() => sala.altraRegola(canale)}><Icona nome="piu" lato={16} spesso={2.6} />{regole.length ? 'Gruppo di regole' : 'Regola'}</button>
+  {:else}<p class="nota">{canale ? 'Nessuna regola solo per questo canale.' : 'Nessuna regola: entrano tutti i video.'}</p>{/each}
+  <button class="tasto vuoto" onclick={() => sala.altraRegola(canale)}><Icona nome="piu" lato={16} spesso={2.6} />{regole.length ? 'Aggiungi gruppo di regole' : 'Aggiungi regola'}</button>
   {#if generali}<p class="nota">In più valgono le regole per tutti i canali: {generali}. <button class="link" onclick={apriGenerali}>Cambiale</button></p>{/if}
-  {#if regole.some((r) => r.campo === 'interesse')}<p class="nota">Con più temi si sommano le percentuali. Se la Sala non capisce di cosa parla un video, lo fa entrare.</p>{/if}
+  {#if regole.some((r) => r.campo === 'interesse')}<p class="nota">La percentuale dice quanto il video parla di quei temi, sommati. Se la Sala non riconosce il tema, il video entra.</p>{/if}
   <p class="nota">Valgono per i video che arrivano da adesso. Quelli già nella Sala restano.</p>
 </div>
 {#snippet unione(ora, primo, scegli, cosa, quante)}

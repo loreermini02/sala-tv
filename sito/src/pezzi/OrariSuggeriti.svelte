@@ -24,7 +24,7 @@
     <div role="radiogroup" aria-label="Quali orari">{#each voci as x (x.id)}<button role="radio" aria-checked={x.id === v.id} onclick={() => { scelta = x.id; }}><span class="punto"></span><span class="testo"><strong>{x.titolo}</strong><span class="nota">{x.perche}</span></span>
       <span class="n"><strong>{detto(x.dopo)}</strong><span class="nota">video a settimana</span></span></button>{/each}</div>
     {#if idee.length && v.giorni.some((g) => g.attivo && !g.pausa && extraDi(g))}<p class="nota conto">Il conto comprende i Time Extra delle tue regole: con quelli guardi anche fuori orario.</p>{/if}
-    {#if !idee.length}<p class="nota">Nel file ci sono pochi video per capire la tua routine: gli orari li scegli tu.</p>{/if}
+    {#if !idee.length}<p class="nota">Nel file ci sono troppo pochi video per proporti degli orari: sceglili tu qui sotto.</p>{/if}
     <button class="link" aria-expanded={ritocco} onclick={() => { ritocco = !ritocco; }}>{ritocco ? 'Chiudi i giorni' : 'Ritocca giorno per giorno'}</button>
     {#if ritocco}<div class="giorni" transition:apre><Settimana subito bind:storto giorni={v.giorni} {cambia} /></div>{/if}
   </div>

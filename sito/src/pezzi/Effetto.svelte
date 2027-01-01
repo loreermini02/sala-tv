@@ -17,9 +17,9 @@
   let massimo = $derived(Math.max(1, ...mappa.flat().map(([a, b]) => a + b)));
   let resta = $derived(miei.filter((v) => v.resta)), ora = $derived(aSettimana(miei, durata)), dopo = $derived(aSettimana(resta, durata)), fermati = $derived(resta.length < miei.length), meno = $derived(Math.round(ora) - Math.round(dopo));
 </script>
-{#if !analisi.letta}<div class="nota">Guardo la tua cronologia…</div>
+{#if !analisi.letta}<div class="nota">Leggo la tua cronologia di YouTube…</div>
 {:else if !analisi.c}
-  <div class="riquadro invito"><div>Con la tua cronologia di YouTube vedi quanti video in meno sarebbero, prima di salvare.</div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>
+  <div class="riquadro invito"><div>Con la tua cronologia di YouTube vedi, prima di salvare, quanti video in meno guarderesti con questa regola.</div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>
 {:else if !r.generale && !r.canali.length}<div class="nota">Scegli almeno un canale per vedere l’effetto.</div>
 {:else if !miei.length}<div class="nota">{periodo} non hai aperto video di questi canali su YouTube.</div>
 {:else}
@@ -27,12 +27,12 @@
     <div class="tanti">{!resta.length ? 'Nessun video' : dopo < .5 ? 'Meno di 1 video a settimana' : 'Circa ' + detto(dopo) + ' video a settimana'}</div>
     <div>{fermati && dopo < .5 ? 'Adesso sono ' + (ora < .5 ? 'già ' : 'circa ') + detto(ora) : meno > 0 ? meno + ' in meno di adesso' : fermati ? 'Poco meno di adesso' : 'Come adesso'}.</div>
     <div class="paragone">{#each [['Adesso', ora], ['Con la regola', dopo]] as [n, x] (n)}<span>{n}</span><i><b style:width="{100 * x / ora}%"></b></i><strong>{detto(x)}</strong>{/each}</div>
-    <div class="dati"><span>Ultimo caricamento: <strong>{dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}</strong></span><button class="link" onclick={carica}>Carica una nuova analisi</button></div>
+    <div class="dati"><span>Ultimo caricamento: <strong>{dataTxt(analisi.dati.caricato)} {analisi.dati.caricato.slice(0, 4)}</strong></span><button class="link" onclick={carica}>Carica un file nuovo</button></div>
   </div>
-  <div class="legenda">{#if fermati}<span><i></i>Potresti ancora vederli</span><span><i class="no"></i>Li ferma la regola</span>{:else}<span><i></i>Restano tutti</span>{/if}</div>
+  <div class="legenda">{#if fermati}<span><i></i>Partirebbero lo stesso</span><span><i class="no"></i>Non partirebbero</span>{:else}<span><i></i>Restano tutti</span>{/if}</div>
   <div class="ore" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
-  {#each attivi as i (i)}<div class="giorno"><span class="nome">{corto(i)}</span><span class="celle">{#each mappa[i] as [si, no], h (h)}<i class={{ no: no > si }} style:--quanto="{si + no ? 22 + 78 * (si + no) / massimo : 0}%" title="{corto(i)}, dalle {h} alle {h + 1}: {si + no} video{no ? ', ' + no + ' fermati' : ''}"></i>{/each}</span><span class="lim"></span></div>{/each}
-  <div class="nota">I video che hai aperto {durata < MESI3 - 7 ? 'in ' + durata + ' giorni' : 'negli ultimi 3 mesi'}, ora per ora. Più il colore è forte, più sono.</div>
+  {#each attivi as i (i)}<div class="giorno"><span class="nome">{corto(i)}</span><span class="celle">{#each mappa[i] as [si, no], h (h)}<i class={{ no: no > si }} style:--quanto="{si + no ? 22 + 78 * (si + no) / massimo : 0}%" title="{corto(i)}, dalle {h} alle {h + 1}: {si + no} video{no ? ', ' + no + (no === 1 ? ' non partirebbe' : ' non partirebbero') : ''}"></i>{/each}</span><span class="lim"></span></div>{/each}
+  <div class="nota">I video che hai aperto su YouTube {durata < MESI3 - 7 ? 'in ' + durata + ' giorni' : 'negli ultimi 3 mesi'}, ora per ora. Più il colore è forte, più sono.</div>
 {/if}
 <style>
   .riquadro { margin-top: 8px; }
@@ -50,12 +50,12 @@
   .legenda span { display: flex; align-items: center; gap: 8px; }
   .legenda i { width: 16px; height: 16px; border-radius: 4px; background: var(--prugna3); }
   .legenda .no { background: #F2590D; }
-  .ore { display: flex; justify-content: space-between; padding: 0 78px 0 48px; font-size: 13px; color: var(--tenue2); }
+  .ore { display: flex; justify-content: space-between; padding: 0 104px 0 48px; font-size: 13px; color: var(--tenue2); }
   .giorno { display: flex; align-items: center; gap: 12px; height: 27px; }
   .nome { flex: none; width: 36px; font-weight: 500; }
   .celle { flex: 1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
   .celle i { height: 24px; border-radius: 4px; background: color-mix(in srgb, var(--prugna3) var(--quanto), var(--soffice)); }
   .celle .no { background: color-mix(in srgb, #F2590D var(--quanto), var(--soffice)); }
-  .lim { flex: none; width: 66px; }
+  .lim { flex: none; width: 92px; }
   .nota { padding-top: 6px; }
 </style>

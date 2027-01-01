@@ -9,7 +9,7 @@
   <a class="tutta" href="#/video/{v.id}" tabindex="-1" aria-hidden="true"><Copertina {v} {subito} /></a>
   <div class="riga"><div class="testo"><a class="righe3 titolo" href="#/video/{v.id}">{v.titolo}</a>
   <div class="sotto">{#if conCanale}<a class="canale" href="#/canale/{v.canale}">{v.nome}</a>{', '}{/if}{quando(v.pubblicato)}</div>
-  <div class="fila">{#if v.tema}<span class="tema" title="{v.tema} {v.quota}%, secondo la Sala">{v.tema}</span>{/if}<Stato {v} {lungo} /></div></div><Segnalibro {v} /></div>
+  <div class="fila">{#if v.tema}<span class="tema" title="{v.tema}: {v.quota}% del video, secondo la Sala">{v.tema}</span>{/if}<Stato {v} {lungo} /></div></div><Segnalibro {v} /></div>
 </div></article>
 <style>
   /* Il margine in più lascia posto all'ombra: content-visibility taglia ciò che esce dalla scheda. */

@@ -18,7 +18,7 @@
   import Torte from './Torte.svelte';
   import TuttiTemi from './TuttiTemi.svelte';
   let { solo = '', nuovi = false } = $props();
-  const PERCHE = { ...DETTI, ytFinite: 'Per oggi le domande a YouTube sono finite. Riapri questa pagina domani: riparto da dove ero.', modello: 'Il riconoscimento si è fermato. Quello che ho già capito resta.' };
+  const PERCHE = { ...DETTI, ytFinite: 'Per oggi le richieste a YouTube sono finite. Riapri questa pagina domani: riprendo da dove ero.', modello: 'Il riconoscimento dei temi si è fermato. I video già riconosciuti restano: premi Riprova per continuare.' };
   let riepilogo = $state(false), scelgo = $state(false);
   $effect(() => { if (analisi.letta && sala.temi.length && analisi.conti.fase === 'chiede') analisi.riconosci(); });
 
@@ -40,9 +40,9 @@
   // Le torte: prima su YouTube, adesso nella Sala, e quello che si vorrebbe dai ripiani.
   // Su YouTube i temi sotto il 3% si sommano in «Altri temi», come il ripiano; restano comunque i primi quattro. Nella Sala e in quello che si vorrebbe ci sono tutti.
   let piccoli = $derived(new Set(quote.slice(4).filter(([, q]) => q < ENTRA).map(([t]) => t)));
-  let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dove: 'su YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Dai canali a cui torni', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
+  let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dove: 'su YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Solo i canali che apri spesso', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
     nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', dove: 'nella Sala', dentro: conta(sala.uso.finiti, 'video', 'video'), sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
-    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dove: 'di quello che vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: inizio ? 'Non hai ancora scelto nessun tema.' : 'Hai rimosso tutti i temi.' }].filter(Boolean));
+    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dove: 'di quello che vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'In base alle scelte qui sotto', quote: voluta, vuota: inizio ? 'Non hai ancora scelto nessun tema.' : 'Hai rimosso tutti i temi.' }].filter(Boolean));
   let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), cose = $derived(analisi.cambiati.length);
   // Senza cronologia e senza nessun interesse i ripiani sarebbero vuoti: al loro posto c'è l'elenco dei temi, finché non si salva o si chiede di ordinarli.
@@ -59,7 +59,7 @@
   <ListaTemi {ha} {premi} />{:else}
   <div class="testa"><h3>Quanto ti interessa ogni tema?</h3><button class="tasto" onclick={() => { scelgo = true; }}><Icona nome="piu" lato={18} spesso={2.4} />Aggiungi un tema</button></div>
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più, con × li rimuovi.{solo ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
-  <div class="nota chiave"><span><Lampada />Suggeriti accesi: arrivano anche video di canali che non segui</span><span><Lampada spenta />Suggeriti spenti</span><span>Clicca sulla lampadina per cambiare</span></div>
+  <div class="nota chiave"><span><Lampada />Suggeriti accesi: ti arrivano anche video di canali che non segui</span><span><Lampada spenta />Suggeriti spenti: solo dai canali che segui</span><span>Premi la lampadina per cambiare</span></div>
   <Ripiani {temi} {segni} />{/if}
 {/snippet}
 {#if solo !== 'canali'}<section bind:this={casa}>
@@ -71,7 +71,7 @@
     {:else}
       {#if conti.fase === 'errore'}<div class="errore" role="alert">{PERCHE[conti.perche] || PERCHE.modello}<div><button class="tasto bianco" onclick={() => analisi.riconosci()}>Riprova</button></div></div>
       {:else}
-        <div role="status"><h3>{conti.fase === 'conta' ? 'Riconosco i temi: ' + conta(conti.fatti, '', '').trim() + ' di ' + conta(conti.tot, '', '').trim() : conti.fase === 'scarica' ? 'Preparo il riconoscimento' + (conti.scarico ? ': ' + conti.scarico + '%' : '') : 'Chiedo a YouTube di cosa parlano i video'}</h3>
+        <div role="status"><h3>{conti.fase === 'conta' ? 'Riconosco i temi: ' + conta(conti.fatti, '', '').trim() + ' di ' + conta(conti.tot, '', '').trim() : conti.fase === 'scarica' ? 'Scarico il modello che riconosce i temi' + (conti.scarico ? ': ' + conti.scarico + '%' : '') : 'Chiedo a YouTube di cosa parlano i video'}</h3>
           <div class="corsa"><i style:width="{conti.fase === 'conta' ? 100 * conti.fatti / conti.tot : 0}%"></i></div></div>
         <p class="nota">Può volerci qualche minuto. Parto dai video più recenti, e intanto puoi guardare il resto o cambiare pagina.</p>
       {/if}
@@ -81,7 +81,7 @@
 
 {#if analisi.c && solo !== 'temi'}
   {#if solo}<CanaliVisti {nuovi} tema={(t) => ({ nome: nome(t), tinta: tinta(t) })} />{/if}
-  <p class="nota fondo">Google dice quali video hai aperto e quando, non quanto ne hai visto: per questo qui si contano i video, non i minuti. L’elenco dei video resta in questo browser. In Supabase vanno solo le scelte che salvi. In un altro browser, o nell’app, si carica di nuovo il file.</p>
+  <p class="nota fondo">Google dice quali video hai aperto, non quanto ne hai visto: per questo conto i video e non i minuti. L’elenco resta solo in questo browser, quindi in un altro va caricato di nuovo; in Supabase salvo solo le tue scelte.</p>
 {/if}
 {#if !solo && cose}<div class="salva"><strong aria-live="polite">{piena ? 'Da salvare: ' : 'Hai scelto '}{conta(cose, 'interesse', 'interessi')}</strong><button class="tasto forte" onclick={() => { riepilogo = true; }}>Salva nella Sala</button>{#if inizio}<button class="tasto" onclick={ordina}>Scegli quanto contano</button>{/if}{#if analisi.toccato}<button class="link" onclick={() => analisi.dimentica()}>Annulla le modifiche</button>{/if}</div>{/if}
 {#if riepilogo}<Riepilogo {nome} {salva} chiudi={() => { riepilogo = false; }} />{/if}

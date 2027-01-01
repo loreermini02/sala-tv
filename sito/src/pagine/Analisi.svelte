@@ -31,7 +31,7 @@
   function caricata() {
     if (rotta.da === 'regole' || rotta.da === 'canali') return indietro();
     if (!gia) { guida.comincia(); return vai('guida'); }
-    sala.avverti('Analisi aggiornata.');
+    sala.avverti('Cronologia di YouTube aggiornata.');
     if (rotta.da === 'interessi') return indietro();
     nuova = false; if (rotta.id) { history.replaceState(null, '', '#/analisi'); rotta.id = ''; }
   }
@@ -40,21 +40,21 @@
 {:else if !analisi.c || nuova}
   <div class="pagina entra"><div class="stretta">
     <button class="link torna" onclick={() => { if (nuova && !rotta.id) nuova = false; else indietro(); }}><Icona nome="sinistra" lato={16} spesso={2.4} />Indietro</button>
-    <h1>{analisi.c ? 'Carica una nuova analisi' : 'Parti da quello che guardi'}</h1><p class="sotto">{analisi.c ? 'Prende il posto di quella del ' + quando + '. Regole, interessi e canali che hai scelto restano come sono.' : 'Dal file della tua cronologia ti propongo orari, interessi e canali. Poi scegli tu.'}</p>
+    <h1>{analisi.c ? 'Carica un file nuovo' : 'Parti da quello che guardi'}</h1><p class="sotto">{analisi.c ? 'Prende il posto di quello del ' + quando + '. Regole, interessi e canali che hai scelto restano come sono.' : 'Dalla tua cronologia di YouTube ti propongo orari, interessi e canali. Poi scegli tu.'}</p>
     <CaricaCronologia fatto={caricata} iscrizioni={rotta.da === 'canali' ? (l) => { analisi.iscrivi(l); caricata(); } : undefined} />
   </div></div>
 {:else}
   <div class="pagina entra">
     <button class="link torna" onclick={() => vai('regole')}><Icona nome="sinistra" lato={16} spesso={2.4} />Regole</button>
-    <div class="capo"><div><h1>Quando guardi YouTube</h1><p class="sotto">Dal file che hai scaricato da Google. Quando crei o cambi una regola, la Sala ti mostra quanto cambierebbe.</p>
+    <div class="capo"><div><h1>Quando guardi YouTube</h1><p class="sotto">Dal file che hai scaricato da Google. Quando crei o cambi una regola, la Sala ti mostra quanti video in meno guarderesti.</p>
         <Caricata nuova={() => { nuova = true; }} cancellata={() => vai('regole')} /></div>
       <Periodo /></div>
 
     <section class="quando"><p>Più è scuro, più video hai aperto a quell’ora.</p>
       <div class="carta"><Mappa q={mappa(analisi.nel)} /><dl>{#each dati as [k, v] (k)}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}</dl></div>
-      <p class="nota">{poco(analisi.video) ? 'Nel file ci sono solo ' + conta(analisi.video.length) + ' in ' + conta(analisi.giorni, 'giorno', 'giorni') + ': per ora l’analisi dice poco. ' : ''}{fuori.length ? 'Lasciati fuori ' + elenco(fuori) + '.' : ''}</p></section>
+      <p class="nota">{poco(analisi.video) ? 'Nel file ci sono solo ' + conta(analisi.video.length) + ' in ' + conta(analisi.giorni, 'giorno', 'giorni') + ': sono pochi per farsi un’idea. ' : ''}{fuori.length ? 'Non conto ' + elenco(fuori) + '.' : ''}</p></section>
 
-    <div class="riquadro altrove"><div><strong>Di cosa parlano i video, e quali canali tornano</strong><p>I temi sono in Interessi, i canali in Canali.</p></div><span class="fila"><button class="tasto bianco" onclick={() => vai('interessi')}>Vai a Interessi</button><button class="tasto bianco" onclick={() => vai('canali/youtube')}>Vai a Canali</button></span></div>
+    <div class="riquadro altrove"><div><strong>Di cosa parlano i video, e quali canali apri spesso</strong><p>I temi sono in Interessi, i canali in Canali.</p></div><span class="fila"><button class="tasto bianco" onclick={() => vai('interessi')}>Vai a Interessi</button><button class="tasto bianco" onclick={() => vai('canali/youtube')}>Vai a Canali</button></span></div>
   </div>
 {/if}
 <style>

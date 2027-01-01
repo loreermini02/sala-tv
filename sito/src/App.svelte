@@ -26,11 +26,11 @@
 
   const VOCI = [['home', 'Home'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['visti', 'Cronologia'], ['archivio', 'Archivio']];
   const RIGHE = {
-    rete: ['Supabase non risponde.', 'Le modifiche restano su questo computer e si salvano da sole appena torna.'],
-    nonSalvato: ['Non salvato.', 'Una modifica non è arrivata a Supabase. Riprova.'],
+    rete: ['Supabase non risponde.', 'Quello che cambi resta su questo computer e si salva da solo appena risponde.'],
+    nonSalvato: ['Forse una modifica non è salvata.', 'Supabase ha dato un errore. Ricarica la pagina: se la modifica manca, rifalla.'],
     ytChiave: ['Google rifiuta la chiave di YouTube.', 'Finché non la cambi non arrivano video nuovi.', 'Cambia chiave'],
-    ytFinite: ['Ricerche di YouTube finite per oggi.', 'Tornano domani mattina.'],
-    ytRete: ['YouTube non ha risposto all’ultimo controllo.', 'La Sala riprova ogni ora.']
+    ytFinite: ['Le richieste a YouTube sono finite per oggi.', 'Ricerche e video nuovi riprendono domani mattina.'],
+    ytRete: ['YouTube non ha risposto all’ultimo controllo.', 'La Sala riprova da sola ogni ora.']
   };
   // Senza internet resta solo quello che un'aggiunta sa mostrare lo stesso, se ce n'è una.
   let ridotta = $derived(!sala.internet && sala.fase === 'dentro' ? aggiunte.senzaRete : null);
@@ -61,7 +61,7 @@
     </nav>
     <div class="resto">
       {#if riga && sala.fase === 'dentro'}<div class="riga" role="status"><span><strong>{riga[0]}</strong> {riga[1]}</span>{#if riga[2]}<button class="link" onclick={() => vai('impostazioni')}>{riga[2]}</button>{/if}</div>{/if}
-      {#if sala.altrove && !riga}<div class="riga" role="status"><span><strong>Questo computer è sull’ora di {sala.altrove.citta}.</strong> Le regole seguono ancora l’ora di {sala.altrove.la}.</span><button class="link" onclick={() => sala.cambiaFuso(sala.altrove.qui)}>Passa a {sala.altrove.citta} da domani</button><button class="link" onclick={() => sala.restaFuso()}>Resta così</button></div>{/if}
+      {#if sala.altrove && !riga}<div class="riga" role="status"><span><strong>Questo computer è sull’ora di {sala.altrove.citta}.</strong> Le regole seguono ancora l’ora di {sala.altrove.la}.</span><button class="link" onclick={() => sala.cambiaFuso(sala.altrove.qui)}>Usa l’ora di {sala.altrove.citta} da domani</button><button class="link" onclick={() => sala.restaFuso()}>Tieni l’ora di {sala.altrove.la}</button></div>{/if}
       <main class={{ scuro: rotta.pagina === 'video', conmini: mini }} bind:this={corpo} onscroll={() => { ultimo = corpo.scrollTop; }}>
         {#if sala.fase === 'apre'}<div class="vuoti griglia" aria-label="La Sala si apre" role="status">{#each { length: 6 } as _, i (i)}<div><i></i><b></b></div>{/each}</div>
         {:else}

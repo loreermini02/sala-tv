@@ -3,7 +3,7 @@
   let { si, cambia, testo, nota = '', nascosto = false, riga = false, forte = false } = $props();
 </script>
 {#snippet guida()}<span class={['guida', { si }]}><span class="palla"></span></span>{/snippet}
-<button role="switch" class={{ riga }} aria-checked={si} aria-label={nascosto ? testo : undefined} onclick={() => cambia(!si)}>
+<button role="switch" class={{ riga }} aria-checked={si} aria-label={nascosto ? testo : undefined} title={nascosto ? testo : undefined} onclick={() => cambia(!si)}>
   {#if riga}<span class="testo"><span class={['nome', { forte }]}>{testo}</span>{#if nota}<span class="nota">{nota}</span>{/if}</span>{@render guida()}{:else}{@render guida()}{#if !nascosto}{testo}{/if}{/if}
 </button>
 <style>

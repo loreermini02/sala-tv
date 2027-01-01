@@ -20,14 +20,14 @@
     <p>{conta(video.length)}{video.length ? ', ' + nota(video) : ''}</p>
     <div class="fila tasti">{#if primo}<button class="tasto forte" onclick={() => vai('video/' + primo.id + '/' + id)}>{primo.stato === 'iniziato' ? 'Riprendi' : 'Guarda il primo'}</button>{/if}
       <button class="tasto" aria-pressed={modifica} onclick={() => { modifica = !modifica; sicuro = false; errore = ''; }}>{modifica ? 'Fatto' : 'Modifica'}</button>
-      {#if modifica}<button class="tasto vuoto" onclick={() => { if (sicuro) { sala.eliminaPlaylist(p); vai('playlist'); } else sicuro = true; }}>{sicuro ? 'Tocca ancora per eliminarla' : 'Elimina playlist'}</button>{/if}</div>
+      {#if modifica}<button class="tasto vuoto" onclick={() => { if (sicuro) { sala.eliminaPlaylist(p); vai('playlist'); } else sicuro = true; }}>{sicuro ? 'Premi di nuovo per eliminarla' : 'Elimina playlist'}</button>{/if}</div>
     {#each video as v, i (v.id)}
       <article class="viva">
         <a class="mini" href="#/video/{v.id}/{id}" tabindex="-1" aria-hidden="true"><Copertina {v} subito={i < 6} /></a>
         <div class="testo"><a class="righe3 titolo" href="#/video/{v.id}/{id}">{v.titolo}</a><div class="sotto"><a href="#/canale/{v.canale}">{v.nome}</a><br>{v.tema ? v.tema + ', ' : ''}{quando(v.pubblicato)}</div><Stato {v} lungo />
           {#if modifica}<div class="fila sposta" transition:apre><button class="tasto" disabled={i === 0} aria-label="Sposta su {v.titolo}" onclick={() => sala.spostaIn(p, v.id, video[i - 1].id)}>Su</button><button class="tasto" disabled={i === video.length - 1} aria-label="Sposta giù {v.titolo}" onclick={() => sala.spostaIn(p, v.id, video[i + 1].id)}>Giù</button><button class="tasto" aria-label="Togli {v.titolo}" onclick={() => sala.togliDa(p, v)}>Togli</button></div>{/if}</div>
       </article>
-    {:else}<div class="vuota">Ancora vuota. Tocca il segnalibro accanto a un video per metterlo qui.</div>{/each}
+    {:else}<div class="vuota">Ancora vuota. Premi il segnalibro accanto a un video per metterlo qui.</div>{/each}
   </div>
 {:else}
   <div class="pagina entra">

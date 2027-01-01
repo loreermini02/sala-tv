@@ -32,7 +32,7 @@
       <div><Interruttore riga si={!!e.ogniAnno} cambia={(ogniAnno) => metti({ ogniAnno })} testo="Ripeti ogni anno" />
         {#if conAnche}<Interruttore riga si={!!e.anche} cambia={(anche) => metti({ anche })} testo="Aggiungi anche alle altre regole" nota="Con lo stesso orario" />{/if}</div>
     {/if}
-    <div class="orario"><Interruttore riga forte si={e.pausa} cambia={(pausa) => metti({ pausa })} testo="Niente video" nota="In queste date non si guarda" />
+    <div class="orario"><Interruttore riga forte si={e.pausa} cambia={(pausa) => metti({ pausa })} testo="Niente video" nota="In queste date i video non partono" />
       {#if !e.pausa}<EditorGiorno g={e} {metti} />{/if}</div>
     <button class="link via" onclick={elimina}>Elimina eccezione</button>
   </div>{/if}

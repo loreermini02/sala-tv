@@ -19,7 +19,7 @@
   let sue = $derived(tempo.scelte.ora.filter((r) => !r.generale && r.attiva && r.canali.includes(id)).map((r) => '«' + r.nome + '»'));
   async function segui() {
     attesa = true; errore = '';
-    try { await sala.segui((await fai('trova_canale', { p_testo: id })) || c); } catch { errore = 'Non ci sono riuscita. Riprova tra poco.'; }
+    try { await sala.segui((await fai('trova_canale', { p_testo: id })) || c); } catch { errore = 'Non sono riuscita a seguire il canale. Riprova tra poco.'; }
     attesa = false;
   }
 </script>
@@ -27,7 +27,7 @@
   <button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button>
   <div class="chi"><Logo {c} lato={84} /><div><h1>{c.nome}</h1><div class="forte">{conta(suoi.length)} nella Sala</div>{#if c.iscritti}<div class="nota">{iscritti(c.iscritti)}</div>{/if}</div></div>
   <div class="fila">
-    {#if c.seguito}<button class="tasto" onclick={() => vai('canali/' + id)}>Regole del canale</button><button class="link" onclick={() => sala.nonSeguire(c)}>Non seguire più</button>
+    {#if c.seguito}<button class="tasto" onclick={() => vai('canali/' + id)}>Regole di ingresso</button><button class="link" onclick={() => sala.nonSeguire(c)}>Non seguire più</button>
     {:else}<button class="tasto forte" disabled={attesa} onclick={segui}>{attesa ? 'Un momento…' : 'Segui il canale'}</button>{/if}
   </div>
   {#if sue.length}<p class="nota">Per gli orari {sue.length > 1 ? 'valgono le regole' : 'vale la regola'} <a href="#/regole">{elenco(sue)}</a>.</p>{/if}

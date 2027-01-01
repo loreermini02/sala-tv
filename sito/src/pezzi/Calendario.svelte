@@ -24,7 +24,7 @@
 <section aria-label="La settimana">
   <div class="capo"><div class="quando"><h2>{n === 0 ? 'Questa settimana' : n === 1 ? 'La prossima settimana' : 'Tra ' + n + ' settimane'}</h2><span>{maiuscola(conArt('da', date[0]))} {conArt('a', date[6])}</span></div>
     <div class="frecce">{#if n}<button class="link" onclick={() => { n = 0; }}>Torna a oggi</button>{/if}<button class="tondo" aria-label="Settimana prima" disabled={!n} onclick={() => { n--; }}><Icona nome="sinistra" lato={18} /></button><button class="tondo" aria-label="Settimana dopo" disabled={n >= 52} onclick={() => { n++; }}><Icona nome="destra" lato={18} /></button></div></div>
-  <div class="legenda"><span><i class="colori">{#each righe as { r } (r.id)}<b style:background={colore(r)}></b>{/each}</i>Colorato: puoi guardare</span><span><i class="vuoto"></i>Vuoto: i video sono fermi</span><span><i class="linea"></i>Adesso</span></div>
+  <div class="legenda"><span><i class="colori">{#each righe as { r } (r.id)}<b style:background={colore(r)}></b>{/each}</i>Colorato: puoi guardare</span><span><i class="vuoto"></i>Vuoto: i video non partono</span><span><i class="linea"></i>Adesso</span></div>
   <div class="scorri">{#key n}<div class={{ entra: n > 0 }}>
     <div class="griglia7 testa" aria-hidden="true"><span></span>{#each date as iso, i (iso)}<span class={{ oggi: iso === oggi }}>{corto(i)} {Number(iso.slice(8))}{#if iso === oggi}<small>Oggi, {hh(tempo.adesso)}</small>{/if}</span>{/each}</div>
     {#each righe as { r, celle, ecc } (r.id)}

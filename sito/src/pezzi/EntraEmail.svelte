@@ -11,7 +11,7 @@
   async function manda(e) {
     e?.preventDefault(); errore = '';
     const a = sala.email.trim();
-    if (!/^\S+@\S+\.\S+$/.test(a)) { errore = 'Scrivi la tua email.'; return; }
+    if (!/^\S+@\S+\.\S+$/.test(a)) { errore = 'Scrivi un’email valida, per esempio nome@esempio.it.'; return; }
     mando = true;
     try { await collega(sala.conf, (che, s) => sala.cambiaAccesso(che, s)); await mandaLink(a); inviata = true; conta(60); }
     catch (x) {
@@ -23,10 +23,10 @@
 </script>
 {#if inviata}
   {#if aggiunte.accesso}<div {@attach pezzo(aggiunte.accesso)}></div>{:else}
-  <h1>Tocca il link nell’email</h1>
+  <h1>Apri il link nell’email</h1>
   <p>L’ho mandata a <strong>{sala.email.trim()}</strong>. Aprila su questo computer, con questo browser: il link ti riporta qui, già dentro.</p>
-  <div class="riquadro"><strong>Non arriva?</strong><div>Guarda nello spam e controlla che sia l’email del tuo account Supabase. Se il link apre un’altra pagina, rivedi il Site URL.</div></div>{/if}
-  <div class="fila">{#if tra > 0}<span class="nota">Puoi rimandarla tra {tra} s</span>{:else}<button class="link" disabled={mando} onclick={manda}>Rimanda l’email</button>{/if}<button class="link" onclick={() => { inviata = false; errore = ''; }}>Cambia email</button></div>
+  <div class="riquadro"><strong>Non arriva?</strong><div>Guarda nello spam e controlla che sia l’email del tuo account Supabase. Se il link apre un’altra pagina, rivedi il Site URL in Supabase (Authentication, URL Configuration).</div></div>{/if}
+  <div class="fila">{#if tra > 0}<span class="nota">Puoi chiederne un’altra tra {tra} s</span>{:else}<button class="link" disabled={mando} onclick={manda}>Manda un’altra email</button>{/if}<button class="link" onclick={() => { inviata = false; errore = ''; }}>Cambia email</button></div>
   {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
 {:else}
   <form novalidate onsubmit={manda}>

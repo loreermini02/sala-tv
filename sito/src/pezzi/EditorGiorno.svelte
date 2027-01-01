@@ -17,12 +17,12 @@
   const alle = (k, t) => { const m = minutiDa(t), f = g.fasce[k]; if (m !== null) con(k, m > f[0] ? [f[0], m] : m <= 360 ? [f[0], m + 1440] : [Math.max(0, m - Math.min(f[1] - f[0], 60)), m]); };
   let lungo = $derived(g.conLimite && !g.tutto && g.limite > lunghe(unisci(taglia(g.fasce))) + lunghe(oltre(g.fasce)));
   let video = $derived(g.exTipo === 'video'), extra = $derived(extraDi({ ...g, pausa: false, conExtra: true, conLimite: true }));
-  let passi = $derived([...(video ? [['Quanti video', 'Conta quando parte', 'exVideo', conta(g.exVideo)], ['Massimo', g.exTetto ? 'Finisce al primo che arriva' : 'Contano solo i video', 'exTetto', g.exTetto ? g.exTetto + ' min' : 'nessuno']] : [['Quanto dura', 'Contano i minuti guardati', 'exMin', g.exMin + ' min']]),
-    ['Quante volte', 'Al giorno', 'exVolte', String(g.exVolte)], ...(g.exVolte > 1 ? [['Attesa', g.exAttesa ? 'Dalla fine del precedente' : 'Uno dopo l’altro', 'exAttesa', g.exAttesa ? g.exAttesa + ' min' : 'nessuna']] : [])]);
+  let passi = $derived([...(video ? [['Quanti video', 'Ogni video conta appena parte', 'exVideo', conta(g.exVideo)], ['Minuti al massimo', g.exTetto ? 'Vale il primo che arriva tra video e minuti' : 'Contano solo i video', 'exTetto', g.exTetto ? g.exTetto + ' min' : 'nessuno']] : [['Quanto dura', 'Contano i minuti guardati', 'exMin', g.exMin + ' min']]),
+    ['Quante volte', 'Al giorno', 'exVolte', String(g.exVolte)], ...(g.exVolte > 1 ? [['Attesa tra l’uno e l’altro', g.exAttesa ? 'Dalla fine del precedente' : 'Nessuna: puoi usarli uno dopo l’altro', 'exAttesa', g.exAttesa ? g.exAttesa + ' min' : 'nessuna']] : [])]);
   const passo = (k, d) => { const l = LISTE[k]; metti({ [k]: l[Math.max(0, Math.min(l.length - 1, l.indexOf(g[k]) + d))] }); };
 </script>
 <div class="parte">
-  <strong>Puoi guardare</strong><span class="nota">In queste fasce. Fuori, i video sono fermi</span>
+  <strong>Puoi guardare</strong><span class="nota">In queste fasce orarie. Nelle altre ore i video non partono</span>
   <Interruttore riga si={g.tutto} cambia={(tutto) => metti({ tutto })} testo="Tutto il giorno" />
   {#if !g.tutto}<div class="fasce" transition:apre>
     {#each g.fasce as f, k (k)}
@@ -39,11 +39,11 @@
     <div class="quanto">{ore(g.limite)}</div>
     <input type="range" min="5" max="240" step="5" value={g.limite} oninput={(e) => metti({ limite: Number(e.target.value) })} aria-label="Minuti al giorno" aria-valuetext={ore(g.limite)}>
     <div class="estremi" aria-hidden="true"><span>5 min</span><span>4 h</span></div>
-    {#if lungo}<div class="nota">È più lungo delle fasce: finiscono prima loro.</div>{/if}
+    {#if lungo}<div class="nota">Il limite è più lungo delle fasce orarie: il tempo finisce comunque con la fascia.</div>{/if}
   </div>{/if}
 </div>
 {#if !g.tutto || g.conLimite}<div class="parte" transition:apre>
-  <Interruttore riga forte si={g.conExtra} cambia={(conExtra) => metti({ conExtra })} testo="Time Extra" nota={g.conExtra ? 'A tempo finito, ' + (g.exVolte === 1 ? 'una volta' : 'fino a ' + g.exVolte + ' volte') + ' al giorno: ' + extraTxt(extra) : 'Un po’ di tempo in più, a tempo finito'} />
+  <Interruttore riga forte si={g.conExtra} cambia={(conExtra) => metti({ conExtra })} testo="Time Extra" nota={g.conExtra ? 'A tempo finito, ' + (g.exVolte === 1 ? 'una volta' : 'fino a ' + g.exVolte + ' volte') + ' al giorno: ' + extraTxt(extra) : 'Un po’ di tempo in più da usare quando il tempo è finito'} />
   {#if g.conExtra}<div class="extra" transition:apre>
     <Scelta nome="Come si misura" opzioni={[['minuti', 'A minuti'], ['video', 'A video']]} ora={g.exTipo} scegli={(exTipo) => metti({ exTipo })} />
     {#each passi as [nome, nota, k, val] (k)}<Passi {nome} {nota} {val} noMeno={g[k] === LISTE[k][0]} noPiu={g[k] === LISTE[k].at(-1)} meno={() => passo(k, -1)} piu={() => passo(k, 1)} />{/each}

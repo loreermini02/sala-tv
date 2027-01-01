@@ -12,7 +12,7 @@
   let fila = $derived([...sala.seguiti].sort((a, b) => su(a) - su(b))), primi = $derived(Math.max(PRIMI, inizio.length));
   let mostrati = $derived(tutti ? fila.filter((c) => (' ' + piano(c.nome)).includes(' ' + piano(cerca).trim())) : fila.length <= primi + 1 ? fila : fila.slice(0, primi));
 </script>
-<div class="capo"><strong>Canali</strong><span class="nota">{!sala.seguiti.length ? 'Non segui ancora nessun canale' : !scelti.length ? 'Tocca quelli per cui vale' : scelti.length === 1 ? '1 scelto' : scelti.length + ' scelti'}</span></div>
+<div class="capo"><strong>Canali</strong><span class="nota">{!sala.seguiti.length ? 'Non segui ancora nessun canale' : !scelti.length ? 'Premi i canali per cui vale la regola' : scelti.length === 1 ? '1 scelto' : scelti.length + ' scelti'}</span></div>
 {#if tutti}<input class="campo" type="text" autocomplete="off" bind:value={cerca} aria-label="Cerca tra i canali che segui" placeholder="Cerca tra i canali che segui">{/if}
 <div class={['icone', { tutti }]}>
   {#each mostrati as c (c.id)}{const si = $derived(scelti.includes(c.id))}{const d = $derived(dove(c.id))}<button aria-pressed={si} class={{ preso: !si && preso(c.id) }} title={c.nome + (d ? ', ' + d : '')} onclick={() => cambia(si ? scelti.filter((x) => x !== c.id) : [...scelti, c.id])}><span class="tondo2"><Logo {c} lato={44} /></span><span class="nome">{c.nome}</span></button>{/each}

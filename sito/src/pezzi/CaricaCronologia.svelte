@@ -7,8 +7,8 @@
   let { fatto, iscrizioni } = $props();
   const GUAI = {
     html: ['La cronologia è in formato HTML', 'La Sala legge solo il JSON. Su Takeout apri «Più formati», poi alla voce Cronologia scegli JSON, e scarica di nuovo.'],
-    senza: ['Qui dentro la cronologia non c’è', 'Su Takeout, tra i dati di YouTube, spunta anche la cronologia. Se vuoi solo i canali a cui sei iscritto, li importi da Canali.'],
-    vuota: ['La cronologia è vuota', 'Forse su YouTube è in pausa. Se la riattivi puoi tornare tra qualche settimana.'],
+    senza: ['Qui dentro la cronologia non c’è', 'Su Takeout, tra i dati di YouTube, spunta anche la cronologia. Se vuoi solo i canali delle tue iscrizioni, importali da Canali.'],
+    vuota: ['La cronologia è vuota', 'Forse su YouTube è in pausa. Riattivala, e tra qualche settimana chiedi un file nuovo.'],
     pezzi: ['Manca una parte del file', 'Google ha diviso lo zip in più parti e quella con la cronologia non c’è. Scaricale tutte e sceglile insieme.'],
     rotto: ['Non riesco a leggere questo file', 'Forse lo scaricamento si è interrotto. Scaricalo di nuovo da Takeout e riprova.']
   };
@@ -37,7 +37,7 @@
   }
 </script>
 <ol class={['passi', { sopra }]} ondragover={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); sopra = true; } }} ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) sopra = false; }} ondrop={lasciato}>
-  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> lascia solo YouTube, con cronologia e iscrizioni. In «Più formati», alla voce Cronologia, scegli JSON.{iscrizioni ? ' Se ti servono solo i canali a cui sei iscritto, bastano le iscrizioni.' : ''}</div></div></li>
+  <li><div><h3>Chiedi il file a Google</h3><div>Su <a href="https://takeout.google.com" target="_blank" rel="noopener" onclick={() => guida.chiedi()}>Google Takeout</a> togli la spunta a tutto tranne YouTube, e di YouTube tieni cronologia e iscrizioni. Poi in «Più formati», alla voce Cronologia, scegli JSON.{iscrizioni ? ' Se ti servono solo i canali delle tue iscrizioni, lascia solo quelle.' : ''}</div></div></li>
   <li><div><h3>Aspetta l’email</h3><div>Di solito arriva in giornata, a volte dopo qualche giorno.{iscrizioni ? ' Con le sole iscrizioni bastano pochi minuti.' : ''} Intanto usa la Sala: te lo ricordo in Home. Poi hai circa 7 giorni per scaricarlo.</div></div></li>
   <li><div><h3>Carica il file</h3><div>La Sala lo legge qui, sul tuo computer. Vanno bene lo zip, la cartella già aperta o il file {iscrizioni ? '.json o .csv' : '.json'}.</div>
     {#if guaio}<div class="errore" role="alert"><strong>{GUAI[guaio][0]}</strong><div>{GUAI[guaio][1]}</div></div>{/if}

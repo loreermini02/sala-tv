@@ -36,7 +36,7 @@
     // Si mandano solo le regole che cambiano: questa, più quelle a cui si toglie un canale o si copia un'eccezione.
     const cambiate = insieme(regole, r, togli, tempo.giorno).filter((x) => { const v = regole.find((y) => y.id === x.id); return !v || x.id === r.id || JSON.stringify(v) !== JSON.stringify(x); });
     salvo = true;
-    try { await tempo.salva(cambiate.map((x) => ({ id: x.id, nome: x.nome.trim(), colore: x.colore, versione: x.versione, dati: daSalvare(x) }))); chiudi(); tempo.sfoglia = ''; sala.ricorda(); sala.avverti('«' + (r.nome.trim() || nome(r)) + '» salvata.'); }
+    try { await tempo.salva(cambiate.map((x) => ({ id: x.id, nome: x.nome.trim(), colore: x.colore, versione: x.versione, dati: daSalvare(x) }))); chiudi(); tempo.sfoglia = ''; sala.ricorda(); sala.avverti('Regola «' + (r.nome.trim() || nome(r)) + '» salvata.'); }
     catch (e) {
       const t = tipoDi(e);
       if (t === 'cambiata') { await tempo.sincronizza().catch(() => {}); banco = { aperta: r.id, bozza: { ...b, r, guaio: 'altrove' } }; }
@@ -45,7 +45,7 @@
     salvo = false;
   }
   function tieni(questa) {
-    if (!questa) { chiudi(); sala.avverti('Tenuta quella dell’altro dispositivo.'); return; }
+    if (!questa) { chiudi(); sala.avverti('Tengo la regola dell’altro dispositivo.'); return; }
     // Se di là è stata eliminata, qui torna come nuova.
     const la = regole.find((x) => x.id === b.r.id);
     manda({ ...b.r, versione: la ? la.versione : null, id: la ? la.id : crypto.randomUUID() });
@@ -54,13 +54,13 @@
     salvo = true;
     try {
       await tempo.salva([], [r.id]); chiudi();
-      sala.avverti('«' + r.nome + '» eliminata.', () => { const riga = tempo.righe.find((x) => x.id === r.id); tempo.salva([{ id: r.id, nome: r.nome, colore: r.colore, versione: riga?.versione ?? null, dati: daSalvare(r) }]).catch((e) => sala.inciampa(e)); });
+      sala.avverti('Regola «' + r.nome + '» eliminata.', () => { const riga = tempo.righe.find((x) => x.id === r.id); tempo.salva([{ id: r.id, nome: r.nome, colore: r.colore, versione: riga?.versione ?? null, dati: daSalvare(r) }]).catch((e) => sala.inciampa(e)); });
     } catch (e) { sala.inciampa(e); }
     salvo = false;
   }
 </script>
 <div class="pagina entra">
-  <h1>Regole</h1><p>Quando e quanto puoi guardare. Se stringi vale subito, se allarghi vale da domani.</p>
+  <h1>Regole</h1><p>Quando e quanto puoi guardare. Se togli tempo la modifica vale subito, se ne aggiungi vale da domani.</p>
   <Calendario regole={mostrate} bozza={b?.r} {nome} apri={apriDa} />
   <div class="colonne">
     <section class="larga" aria-label="Le tue regole">
@@ -71,8 +71,8 @@
       {/each}
     </section>
     <div class="lato">
-      <section aria-label="Le tue abitudini su YouTube" class="abitudini"><h2>Le tue abitudini su YouTube</h2><p>{analisi.c ? 'In quali giorni e a che ora guardi. Temi e canali li trovi in Interessi. Ultimo caricamento: ' + dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) + '.' : 'Carica la tua cronologia: ti propongo degli orari, e vedi quanto cambierebbe con ogni regola.'}</p>
-        <div class="fila"><a class="tasto" href="#/analisi">{analisi.c ? 'Vedi quando guardi' : 'Parti da quello che guardi'}</a>{#if analisi.c}<a class="link" href="#/guida/orari">Orari suggeriti</a>{/if}</div></section>
+      <section aria-label="Le tue abitudini su YouTube" class="abitudini"><h2>Le tue abitudini su YouTube</h2><p>{analisi.c ? 'In quali giorni e a che ora guardi YouTube. I temi sono in Interessi, i canali in Canali. Ultimo caricamento: ' + dataTxt(analisi.dati.caricato) + ' ' + analisi.dati.caricato.slice(0, 4) + '.' : 'Carica la tua cronologia di YouTube: ti propongo degli orari, e per ogni regola vedi quanti video in meno guarderesti.'}</p>
+        <div class="fila"><a class="tasto" href="#/analisi">{analisi.c ? 'Vedi quando guardi' : 'Carica la cronologia'}</a>{#if analisi.c}<a class="link" href="#/guida/orari">Orari suggeriti</a>{/if}</div></section>
       <section><FineAvvisi /></section></div>
   </div>
 </div>

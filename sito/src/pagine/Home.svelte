@@ -12,7 +12,6 @@
   import { apre } from '../lib/moto.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { motivo } from '../lib/conti.js';
-  import { ore } from '../lib/orari.js';
   import Extra from '../pezzi/Extra.svelte';
   import Icona from '../pezzi/Icona.svelte';
   import Domanda from '../pezzi/Domanda.svelte';
@@ -29,7 +28,7 @@
   // Quando una regola è fuori tempo, i canali delle altre possono essere ancora aperti. E con il tempo contato, cosa si riesce a finire.
   let k = $derived(tempo.k), aperti = $derived(k.piu || k.generale.chiusa ? sala.daiCanali.filter((v) => tempo.aperto(v)) : sala.daiCanali);
   let contato = $derived(k.righe.some(({ c }) => c && !c.chiusa && c.puoi > 0 && c.puoi < Infinity)), inTempo = $derived(contato ? aperti.filter((v) => v.durata && Math.ceil((v.durata - (v.vista?.punto || 0)) / 60) <= k.diVideo(v.canale, v.id).puoi) : []);
-  let tempi = $derived([...(aperti.length && aperti.length < sala.home.length ? [{ id: 'aperti', nome: 'Aperti ora', lista: aperti }] : []), ...(contato ? [{ id: 'tempo', nome: k.piu ? 'Finisci in tempo' : 'Entro ' + ore(k.generale.puoi), lista: inTempo }] : [])]);
+  let tempi = $derived([...(aperti.length && aperti.length < sala.home.length ? [{ id: 'aperti', nome: 'Guardabili ora', lista: aperti }] : []), ...(contato ? [{ id: 'tempo', nome: 'Finisci in tempo', lista: inTempo }] : [])]);
   let sipario = $derived(k.generale.chiusa && !k.altreAperte);
   let filtro = $derived(tempi.some((f) => f.id === stato.filtro) || filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');
   // Scrivendo si cerca nella Sala. Con Invio anche su YouTube: quello che non è nella Sala sta sotto, a parte.
@@ -47,8 +46,8 @@
   let nellaSala = $derived((elenco([canali.length && conta(canali.length, 'canale', 'canali'), lista.length && conta(lista.length)].filter(Boolean)) || 'Niente') + ' per «' + stato.q.trim() + '».' + (fuori.acceso && !cercato ? ' Con Invio cerco anche su YouTube.' : ''));
   let t = $derived(sala.perTe[Math.min(stato.ora, sala.perTe.length - 1)]), quale = $derived(Math.min(stato.ora, sala.perTe.length - 1));
   let scorri = $derived((d) => { stato.ora = (quale + d + sala.perTe.length) % sala.perTe.length; });
-  let lavoro = $derived(sala.cerca ? 'Cerco video da suggerirti…' : sala.conti.fase === 'scarica' ? 'Preparo il calcolo dei temi: ' + sala.conti.scarico + '%. Succede solo la prima volta.'
-    : sala.conti.fase === 'conta' ? 'Capisco di cosa parlano i video: ' + sala.conti.fatti + ' di ' + sala.conti.tot : sala.conti.fase === 'errore' ? 'Non sono riuscita a calcolare i temi. Riprovo alla prossima apertura.' : '');
+  let lavoro = $derived(sala.cerca ? 'Cerco video da suggerirti…' : sala.conti.fase === 'scarica' ? 'Scarico il modello che riconosce i temi: ' + sala.conti.scarico + '%. Solo la prima volta.'
+    : sala.conti.fase === 'conta' ? 'Riconosco i temi dei video: ' + sala.conti.fatti + ' di ' + sala.conti.tot : sala.conti.fase === 'errore' ? 'Non sono riuscita a riconoscere i temi dei video. Riprovo la prossima volta che apri la Sala.' : '');
 
   let aggiungi = $state(false), link = $state(''), errore = $state(''), aspetto = $state(false);
   async function aggiungiVideo(e) {
@@ -79,7 +78,7 @@
   </form>
 {/if}
 
-{#if sipario}<div class="sipario entra"><div><strong>{motivo(k.generale)}</strong><h1>{k.riapre(k.generale).riapre}</h1><span>Intanto puoi sfogliare i video</span><Extra c={k.generale} breve /></div></div>{/if}
+{#if sipario}<div class="sipario entra"><div><strong>{motivo(k.generale)}</strong><h1>{k.riapre(k.generale).riapre}</h1><span>Fino ad allora puoi sfogliare i video, ma non farli partire</span><Extra c={k.generale} breve /></div></div>{/if}
 
 <div class="home entra">
   {#if !cercando && (filtri.length || tempi.length)}
@@ -101,7 +100,7 @@
               <a href="#/video/{t.id}" aria-label={t.titolo}><Copertina v={t} grande subito /></a>
               <div class="accanto"><div class="nome-t"><a class="titolo righe3" href="#/video/{t.id}" tabindex="-1">{t.titolo}</a><Segnalibro v={t} /></div>
               <div class="chi"><a class="canale" href="#/canale/{t.canale}">{t.nome}</a>, {quando(t.pubblicato)}</div>
-              <div class="fila sotto"><span class="tema" title="Percentuale calcolata dalla Sala">{t.perche}</span><button class="link" onclick={() => sala.esito(t.id, 'non_interessa')}>Non mi interessa</button></div>{#if t.motivo}<div class="motivo">{t.motivo}</div>{/if}</div>
+              <div class="fila sotto"><span class="tema" title="Quanto il video parla di questo tema, secondo la Sala">{t.perche}</span><button class="link" onclick={() => sala.esito(t.id, 'non_interessa')}>Non mi interessa</button></div>{#if t.motivo}<div class="motivo">{t.motivo}</div>{/if}</div>
             </div>{/key}
           </section>
         {/if}
@@ -124,14 +123,14 @@
   {/if}
 
   {#if !cercando && !sala.schede.length && !sala.seguiti.length}
-    <div class="invito"><h1>Comincia da un canale</h1><p>Qui arrivano i video dei canali che scegli tu, e di nessun altro.</p><button class="tasto forte" onclick={() => vai('canali')}>Aggiungi il primo canale</button></div>
+    <div class="invito"><h1>Comincia da un canale</h1><p>Qui arriveranno i video dei canali che segui. Aggiungine uno per cominciare.</p><button class="tasto forte" onclick={() => vai('canali')}>Aggiungi il primo canale</button></div>
   {:else}
-    <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{:else}<div class="fila"><h2>{titolo}</h2>{#if lista.length > 1}<Scelta nome="Ordine" opzioni={[['routine', 'Più adatti'], ['recenti', 'Più recenti']]} ora={sala.ordine} scegli={(o) => sala.ordina(o)} />{/if}</div>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Video nuovi cercati {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
+    <div class="capo">{#if cercando}<div role="status"><h2>{titolo}</h2><span class="nota">{nellaSala}</span></div>{:else}<div class="fila"><h2>{titolo}</h2>{#if lista.length > 1}<Scelta nome="Ordine" opzioni={[['routine', 'Più adatti'], ['recenti', 'Più recenti']]} ora={sala.ordine} scegli={(o) => sala.ordina(o)} />{/if}</div>{/if}{#if !cercando && sala.imp.ultimo_controllo}<span class="nota">Ultimo controllo dei video nuovi: {quando(sala.imp.ultimo_controllo) === 'oggi' ? 'alle ' + ora(sala.imp.ultimo_controllo) : quando(sala.imp.ultimo_controllo)}</span>{/if}</div>
     {#if canali.length}<div class="canali">{#each tuttiCanali ? canali : canali.slice(0, 6) as c (c.id)}<a class="mio" href="#/canale/{c.id}"><Logo {c} lato={40} /><span><strong>{c.nome}</strong><span class="nota">{conta(quanti[c.id]?.length || 0)}</span></span></a>{/each}{#if canali.length > 6 && !tuttiCanali}<button class="tasto" onclick={() => { tuttiCanali = true; }}>Mostra tutti</button>{/if}</div>{/if}
     {#if lista.length}<Griglia video={lista} chiave={stato.q + filtro} primi={t ? 0 : 6} righe={cercato ? 1 : 0} />
     {:else if cercando}{#if !cercato}<p class="nota">Ho guardato in tutta la Sala, Cronologia e Archivio compresi.</p>{/if}
-    {:else}<p class="nota">{filtro === 'tempo' ? 'Nessun video è così breve.' : 'Hai visto tutto. Quando esce qualcosa di nuovo lo trovi qui.'}</p>{/if}
-    {#if cercato}<Fuori />{:else if lista.length || !cercando}<div class="coda nota">{cercando ? 'Cercato in tutta la Sala, Cronologia e Archivio compresi.' : 'Fine. ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>{/if}
+    {:else}<p class="nota">{filtro === 'tempo' ? 'Nessun video finisce nel tempo che ti resta.' : 'Nessun video da vedere. Quelli nuovi arrivano qui.'}</p>{/if}
+    {#if cercato}<Fuori />{:else if lista.length || !cercando}<div class="coda nota">{cercando ? 'Cercato in tutta la Sala, Cronologia e Archivio compresi.' : 'Fine dell’elenco: ' + conta(lista.length, 'video da vedere', 'video da vedere') + '.'}</div>{/if}
   {/if}
 </div>
 

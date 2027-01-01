@@ -7,9 +7,9 @@
     rete: ['Manca la connessione', 'Appena torna, la Sala si riapre da sola.'],
     supabase: ['Il tuo Supabase non risponde', 'Di solito è in pausa: succede ai progetti gratuiti dopo una settimana di poco uso. I tuoi dati sono ancora lì.'],
     tabelle: ['Le tabelle sono da aggiornare', 'Questa versione della Sala usa tabelle più nuove di quelle nel tuo Supabase. Canali, interessi e video visti restano come sono.'],
-    chiaveSb: ['Supabase non accetta più la chiave', 'Forse è stata cambiata o cancellata. Apri il progetto su supabase.com, tocca Connect e copia quella pubblica.'],
-    accesso: ['Rientra nella Sala', 'L’accesso su questo computer è finito. Ti mando un link nuovo e ritrovi tutto com’era.'],
-    link: ['Questo link non vale più', 'Ogni link funziona una volta sola e per poco tempo. Te ne mando uno nuovo.'],
+    chiaveSb: ['Supabase non accetta più la chiave', 'Forse è stata cambiata o cancellata. Apri il progetto su supabase.com, premi Connect e copia la chiave pubblica.'],
+    accesso: ['Rientra nella Sala', 'L’accesso su questo computer è scaduto. Ti mando per email un link nuovo e ritrovi tutto com’era.'],
+    link: ['Questo link non vale più', 'Ogni link funziona una volta sola e per poco tempo. Te ne mando uno nuovo per email.'],
     altrove: ['Hai aperto il link in un altro browser', 'Qui la Sala non è ancora collegata al tuo Supabase. Torna nel browser dove hai chiesto l’email e apri il link da lì.'],
     altrui: ['Questa Sala è di un’altra persona', 'Ogni progetto Supabase ha una Sala sola, di chi è entrato per primo. Per averne una tua serve un progetto tuo.'],
     errore: ['La Sala si è fermata', 'È un errore della Sala, non tuo. Quello che avevi salvato è al sicuro nel tuo Supabase.']
@@ -20,9 +20,9 @@
   async function nuova(e) {
     e.preventDefault(); errore = '';
     const k = chiave.trim();
-    if (!/^sb_publishable_\S{4,}$/.test(k)) { errore = 'La chiave pubblica inizia con sb_publishable_.'; return; }
+    if (!/^sb_publishable_\S{4,}$/.test(k)) { errore = 'Questa non è la chiave pubblica: quella inizia con sb_publishable_.'; return; }
     provo = true;
-    try { await prova({ url: sala.conf.url, chiave: k }); await sala.cambia({ ...sala.conf, chiave: k }); await sala.ricomincia(); } catch { errore = 'Supabase non accetta nemmeno questa. Copiala di nuovo.'; }
+    try { await prova({ url: sala.conf.url, chiave: k }); await sala.cambia({ ...sala.conf, chiave: k }); await sala.ricomincia(); } catch { errore = 'Supabase non accetta nemmeno questa chiave. Copiala di nuovo da Connect.'; }
     provo = false;
   }
 </script>
@@ -32,10 +32,10 @@
     {#if !inviata}<h1>{titolo}</h1><p>{testo}</p>{/if}
     {#if g === 'rete'}<button class="tasto forte largo" onclick={() => { sala.internet = navigator.onLine; if (sala.internet) location.reload(); }}>Riprova</button>
     {:else if g === 'supabase'}
-      <ol><li><div><h3>Apri il progetto</h3>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>, con il tuo account.</div></li><li><div><h3>Riattivalo</h3>Se è in pausa, tocca «Resume project» e aspetta qualche minuto.</div></li><li><div><h3>Torna qui</h3>Poi tocca Riprova.</div></li></ol>
+      <ol><li><div><h3>Apri il progetto</h3>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>, con il tuo account.</div></li><li><div><h3>Riattivalo</h3>Se è in pausa, premi «Resume project» e aspetta qualche minuto.</div></li><li><div><h3>Torna qui</h3>Quando il progetto è attivo, premi Riprova.</div></li></ol>
       <button class="tasto forte largo" disabled={provo} onclick={riprova}>{provo ? 'Provo…' : 'Riprova'}</button>
     {:else if g === 'tabelle'}
-      <ol><li><div><h3>Copia l’aggiornamento</h3><Copia testo="Copia lo schema" fatto="Schema copiato" prendi={async () => { const r = await fetch('supabase/installa.sql'); if (!r.ok) throw new Error('schema'); return r.text(); }} /></div></li><li><div><h3>Avvialo in Supabase</h3>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>, nell’SQL Editor del progetto: incolla e avvia.</div></li></ol>
+      <ol><li><div><h3>Copia l’aggiornamento</h3><Copia testo="Copia lo schema" fatto="Schema copiato" prendi={async () => { const r = await fetch('supabase/installa.sql'); if (!r.ok) throw new Error('schema'); return r.text(); }} /></div></li><li><div><h3>Avvialo in Supabase</h3>Su <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>, nell’SQL Editor del progetto: incolla e premi Run.</div></li></ol>
       <button class="tasto forte largo" disabled={provo} onclick={riprova}>{provo ? 'Controllo…' : 'Fatto, controlla'}</button>
     {:else if g === 'chiaveSb'}
       <form onsubmit={nuova}><label class="etichetta" for="chiave">Chiave pubblica</label><input id="chiave" class="campo" type="text" autocomplete="off" spellcheck="false" bind:value={chiave} placeholder="sb_publishable_…">{#if errore}<div class="errore" role="alert">{errore}</div>{/if}<button class="tasto forte largo" disabled={provo}>{provo ? 'Provo…' : 'Prova e riapri'}</button></form>

@@ -7,7 +7,7 @@
   async function salva(e) {
     e.preventDefault();
     const k = chiave.trim(); errore = '';
-    if (k.length < 20 || /\s/.test(k)) { errore = 'Incolla la chiave intera.'; return; }
+    if (k.length < 20 || /\s/.test(k)) { errore = 'La chiave non è completa: incollala tutta, senza spazi.'; return; }
     provo = true;
     try {
       await fai('salva_chiave_youtube', { p_chiave: k });
@@ -15,7 +15,7 @@
       sala.imp = { ...sala.imp, chiave_youtube_fine: k.slice(-4), errore_youtube: null };
       chiave = ''; fatto();
     } catch (x) {
-      errore = { ytChiave: 'Google rifiuta la chiave. Controlla di averla copiata intera e che «YouTube Data API v3» sia attiva nel progetto.', ytRete: 'YouTube non risponde. Riprova tra poco.', ytFinite: 'Le richieste di questa chiave sono finite per oggi.', rete: 'Supabase non risponde. Riprova tra poco.' }[tipoDi(x)] || 'Qualcosa non ha funzionato. Riprova.';
+      errore = { ytChiave: 'Google rifiuta la chiave. Controlla di averla copiata intera e che «YouTube Data API v3» sia attiva nel progetto.', ytRete: 'YouTube non risponde. Riprova tra poco.', ytFinite: 'Le richieste di questa chiave sono finite per oggi. Riprova domani mattina.', rete: 'Supabase non risponde. Riprova tra poco.' }[tipoDi(x)] || 'Non sono riuscita a controllare la chiave. Riprova.';
     }
     provo = false;
   }

@@ -26,7 +26,7 @@ class Fuori {
     const canali = mettiInFila(c.value || [], q), video = v.value || [], no = c.reason || v.reason;
     this.miei = new Set([...canali, ...video].map((x) => x.id).filter((id) => prima.has(id)));
     this.canali = canali.filter((x) => !prima.has(x.id)); this.video = video.filter((x) => !prima.has(x.id));
-    if (no) this.errore = DETTI[tipoDi(no)] || 'Qualcosa non ha funzionato. Riprova.';
+    if (no) this.errore = DETTI[tipoDi(no)] || 'La ricerca non è riuscita. Riprova.';
     this.cerco = false;
   }
 }
@@ -39,5 +39,5 @@ export async function aggiungi(id) {
     const v = sala.perId.get(id);
     sala.avverti('Video aggiunto: è il primo in Home.', v && (() => { sala.foglio = v; }), 'Metti in una playlist');
     return '';
-  } catch (x) { return { ytChiave: 'Google rifiuta la chiave di YouTube.', ytFinite: 'Le richieste a YouTube sono finite per oggi.' }[tipoDi(x)] || 'Non ci sono riuscita. Riprova tra poco.'; }
+  } catch (x) { return { ytChiave: 'Google rifiuta la chiave di YouTube. Cambiala in Impostazioni.', ytFinite: 'Le richieste a YouTube sono finite per oggi.' }[tipoDi(x)] || 'Non sono riuscita ad aggiungerlo. Riprova tra poco.'; }
 }

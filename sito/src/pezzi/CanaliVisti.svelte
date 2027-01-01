@@ -29,7 +29,7 @@
   let tutteIscritte = $state(false), iscritte = $derived.by(() => { const ci = new Set(tutti.map((c) => c.id)), di = new Map(l.map((c) => [c.id, c])); return [...analisi.iscritti.keys()].filter((id) => !segue(id) && !ci.has(id) && (!q || piano(analisi.nome(id)).includes(q))).map((id) => ({ id, c: di.get(id) })).sort((a, b) => (b.c?.video || 0) - (a.c?.video || 0) || analisi.nome(a.id).localeCompare(analisi.nome(b.id), 'it')); });
   let iscritteViste = $derived(tutteIscritte || q ? iscritte : iscritte.filter((c, i) => i < INCERTI || analisi.segui(c.id)));
   $effect(() => { analisi.prendiLoghi([...viste, ...nonsoVisti, ...iscritteViste].map((c) => c.id)); });
-  const MESE = new Intl.DateTimeFormat('it', { month: 'long', year: 'numeric' }), quando = (t) => { const m = t && MESE.format(new Date(t)); return !m ? (analisi.giorni > ANNO - 14 ? 'Mai aperto negli ultimi 12 mesi' : 'Mai aperto in questo file') : 'Ultimo video aperto ' + (/^[ao]/.test(m) ? 'ad ' : 'a ') + m; };
+  const MESE = new Intl.DateTimeFormat('it', { month: 'long', year: 'numeric' }), quando = (t) => { const m = t && MESE.format(new Date(t)); return !m ? (analisi.giorni > ANNO - 14 ? 'Mai aperto negli ultimi 12 mesi' : 'Mai aperto nel periodo del file') : 'Ultimo video aperto ' + (/^[ao]/.test(m) ? 'ad ' : 'a ') + m; };
   // Passando su un canale: quanto lo si guardava su YouTube e quanto lo si guarda nella Sala.
   const NOMI = new Map(PERIODI), ALTO = 260;
   let su = $state(''), sopra = $state(false), attesa;
@@ -41,7 +41,7 @@
   {const si = $derived(analisi.segui(id))}{const aperto = $derived(su === id)}
   <div class="riga" role="presentation" onpointerenter={(e) => { if (e.pointerType === 'mouse') mostra(id, e.currentTarget); }} onpointerleave={nascondi} onfocusin={(e) => { if (e.target.matches(':focus-visible')) mostra(id, e.currentTarget); }} onfocusout={nascondi}>
     <button role="checkbox" aria-checked={si} aria-describedby={aperto ? 'quanto-' + id : undefined} data-canale={id} onclick={() => analisi.spunta(id)}><span class={['spunta', { si }]}>{#if si}<Icona nome="fatto" lato={16} spesso={3} />{/if}</span><Logo c={analisi.canale(id)} lato={40} />
-      <span class="testo"><strong>{analisi.nome(id)}{#if segue(id)}{#if si}<span class="insala">In Sala</span>{:else}<span class="via">Non lo seguirai più</span>{/if}{/if}</strong>
+      <span class="testo"><strong>{analisi.nome(id)}{#if segue(id)}{#if si}<span class="insala">Lo segui</span>{:else}<span class="via">Non lo seguirai più</span>{/if}{/if}</strong>
         {#if c && analisi.pronti}<span class="temi">{#each c.temi as [t, p] (t)}<span><i style:background={tema(t).tinta}></i>{tema(t).nome}{c.temi.length > 1 ? ' ' + Math.round(p * 100) + '%' : ''}</span>{:else}<span>{analisi.abituali.has(id) ? 'Tema incerto' : 'Lo apri di rado'}</span>{/each}</span>{/if}</span></button>
     {#if aperto}<div class={['velo', { sopra }]} id="quanto-{id}" role="tooltip" transition:sfuma>
       {#if c}{const max = $derived(Math.max(...c.tratti))}<span class="dove">Su YouTube, {analisi.giorni < analisi.periodo ? 'in ' + conta(giorni, 'giorno', 'giorni') : 'ultimi ' + NOMI.get(analisi.periodo)}</span>
@@ -54,8 +54,8 @@
   </div>
 {/snippet}
 <section>
-  <div class="capo"><h2>Canali che guardi su YouTube</h2>{#if sala.seguiti.length}<Scelta nome="Quali canali vedere" opzioni={[['tutti', 'Tutti'], ['nuovi', 'Non in Sala']]} ora={quali} scegli={(k) => { quali = k; quanti = PRIMI; }} />{/if}</div>
-  <p>Spunta quelli da seguire nella Sala. Qui ci sono quelli a cui torni spesso e che parlano dei tuoi interessi: più un tema ti interessa, più in alto stanno i suoi canali.</p>
+  <div class="capo"><h2>Canali che guardi su YouTube</h2>{#if sala.seguiti.length}<Scelta nome="Quali canali vedere" opzioni={[['tutti', 'Tutti'], ['nuovi', 'Che non segui']]} ora={quali} scegli={(k) => { quali = k; quanti = PRIMI; }} />{/if}</div>
+  <p>Ci sono quelli che apri spesso e che parlano dei tuoi interessi; in alto i temi che ti interessano di più. Spunta quelli da seguire nella Sala.</p>
   <div class="carta">
     {#if l.length > 12 || l.some((c) => !c.si && !restano(c.id))}<input class="campo" type="search" autocomplete="off" bind:value={cerca} oninput={() => { quanti = PRIMI; }} placeholder="Cerca un canale" aria-label="Cerca un canale">{/if}
     <div class="canali">{#each viste as c (c.id)}{@render riga(c.id, c)}{/each}{#each vuoti as c (c.id)}{@render riga(c.id, null, c.ultimo)}{/each}</div>

@@ -45,8 +45,8 @@ export function fatti(l, giorni, ultimo, nomi = null) {
     ['Metà dei video li apri', 'tra le ' + meta[0] + ' e le ' + meta[1]],
     ['L’ultimo del giorno, di solito', 'verso le ' + Math.floor(tardi / 60) + ':' + String(tardi % 60).padStart(2, '0')],
     ['Nel fine settimana', !isFinite(d) ? 'è quando guardi' : Math.abs(d) < 0.1 ? 'come negli altri giorni' : Math.round(Math.abs(d) * 100) + '% di video in ' + (d > 0 ? 'più' : 'meno') + ' al giorno'],
-    ['Dopo averne aperto uno', su10 >= 5 ? su10 + ' volte su 10 continui, di solito fino a ' + lunghe[lunghe.length >> 1] : 'di solito ti fermi: continui ' + (su10 === 1 ? '1 volta' : su10 + ' volte') + ' su 10'],
-    ['Tra le ' + h + ' e le ' + (h + 1) + ' guardi soprattutto', !nomi ? 'Lo saprai tra poco' : temi.length ? temi.join(', ') : 'temi incerti']];
+    ['Dopo averne aperto uno', su10 >= 5 ? su10 + ' volte su 10 ne apri altri, di solito ' + lunghe[lunghe.length >> 1] + ' di fila' : 'di solito ti fermi: ne apri altri ' + (su10 === 1 ? '1 volta' : su10 + ' volte') + ' su 10'],
+    ['Tra le ' + h + ' e le ' + (h + 1) + ' guardi soprattutto', !nomi ? 'Sto ancora riconoscendo i temi' : temi.length ? temi.join(', ') : 'temi incerti']];
 }
 
 // ─── Di cosa parlano ───

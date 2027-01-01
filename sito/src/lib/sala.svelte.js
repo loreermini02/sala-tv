@@ -102,11 +102,11 @@ class Sala {
     if (c) {
       const i = this.interessi.find((x) => x.tema === c.tema), da = maiuscola(c.ripiano);
       if (c.via) return { txt: maiuscola(di(c.tema)) + ' non ti interessa più?', siTxt: 'Toglilo', noTxt: 'Lascialo',
-        nota: 'Negli ultimi due mesi ne sono arrivati ' + c.arrivati + ' e non ne hai finito nessuno. Se cambi idea lo ritrovi in Interessi, su «Aggiungi un tema».',
+        nota: 'Negli ultimi due mesi sono arrivati ' + c.arrivati + ' video e non ne hai finito nessuno. Se cambi idea lo ritrovi in Interessi, su «Aggiungi un tema».',
         si: () => { this.interesse(c.tema, 'rimosso'); this.avverti(maiuscola(di(c.tema)) + ' non è più tra i tuoi interessi.', () => { this.interesse(c.tema, i.stato); this.ritocca(c.tema, { dal: i.dal }); }); },
         no: () => { this.vaBene(c.tema); this.avverti('Va bene, ' + di(c.tema) + ' resta tra i tuoi interessi.'); } };
-      return { txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema), siTxt: 'Metti in Auto', noTxt: 'Lascia in ' + da,
-        nota: 'Nell’ultimo mese ' + (c.piu ? 'ne hai finiti ' + c.finiti + ' su ' + c.tutti : 'ne sono arrivati ' + c.arrivati + ' e ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti)) + '. In Auto il peso segue quello che guardi.',
+      return { txt: 'Ultimamente guardi ' + (c.piu ? 'più' : 'meno') + ' video di ' + di(c.tema) + ' del previsto', siTxt: 'Metti in Auto', noTxt: 'Lascia in ' + da,
+        nota: 'Nell’ultimo mese' + (c.piu ? ', su ' + c.tutti + ' video finiti, ' + c.finiti + ' erano di questo tema' : !c.arrivati ? ' non è arrivato nessun video di questo tema' : (c.arrivati === 1 ? ' è arrivato 1 video' : ' sono arrivati ' + c.arrivati + ' video') + ' di questo tema e ' + (!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti)) + '. Nei tuoi interessi è su ' + da + '. Con Auto decide la Sala quanto spazio dargli, da quello che finisci.',
         si: () => { this.pesa(c.tema, 'automatico'); this.avverti(maiuscola(di(c.tema)) + ' ora è in Auto.', () => { this.rifai(); this.ritocca(c.tema, { peso: i.peso, peso_dal: i.peso_dal }); }); },
         no: () => { this.vaBene(c.tema); this.avverti('Va bene, ' + di(c.tema) + ' resta in ' + da + '.'); } };
     }
@@ -336,7 +336,7 @@ class Sala {
 
   // ─── Playlist ───
   videoDi(p) { return p.ids.map((id) => this.perId.get(id)).filter(Boolean); }
-  nomeNo(nome, id) { return !nome.trim() ? 'Scrivi un nome.' : this.playlist.some((p) => p.id !== id && piano(p.nome) === piano(nome.trim())) ? 'Hai già una playlist con questo nome.' : ''; }
+  nomeNo(nome, id) { return !nome.trim() ? 'Scrivi il nome della playlist.' : this.playlist.some((p) => p.id !== id && piano(p.nome) === piano(nome.trim())) ? 'Hai già una playlist con questo nome.' : ''; }
   #playlist(id, d) { this.playlist = this.playlist.map((p) => p.id === id ? { ...p, ...d } : p); }
   // Un consiglio messo in una playlist entra nella Sala.
   #tieni(v) { if (!this.video.some((y) => y.id === v.id)) this.video = [this.consigli.find((y) => y.video === v.id)?.dati || v, ...this.video]; }
@@ -349,7 +349,7 @@ class Sala {
   eliminaPlaylist(p) {
     const video = this.videoDi(p); this.playlist = this.playlist.filter((x) => x.id !== p.id);
     this.salva({ t: 'playlist', a: 'delete', dove: { id: p.id } });
-    this.avverti('«' + p.nome + '» eliminata.', () => this.creaPlaylist(p.nome, video, p.id));
+    this.avverti('Playlist «' + p.nome + '» eliminata.', () => this.creaPlaylist(p.nome, video, p.id));
   }
   #ordina(id, ids) { this.#playlist(id, { ids }); return this.salva({ t: 'playlist_video', a: 'upsert', su: 'playlist,video', v: ids.map((video, posto) => ({ playlist: id, video, posto })) }); }
   inPlaylist(id, v, si) {
@@ -386,7 +386,7 @@ class Sala {
     this.consigli = this.consigli.map((x) => x === c ? { ...c, esito } : x);
     this.rifiuti = esito === 'non_interessa' ? [...this.rifiuti, { video: id, proposto: c.proposto, dati: c.dati }] : this.rifiuti.filter((x) => x.video !== id);
     this.salva({ t: 'consigli', a: 'update', v: { esito }, dove: { video: id } });
-    if (esito === 'non_interessa') this.avverti('Va bene, ne suggerirò meno così.', () => this.esito(id, c.esito));
+    if (esito === 'non_interessa') this.avverti('Va bene: suggerirò meno video come questo.', () => this.esito(id, c.esito));
   }
   async aggiungiVideo(id) { const si = await fai('aggiungi_video', { p_id: id }); if (si) { await this.aggiorna(); this.lavora(); } return si; }
 

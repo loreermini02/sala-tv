@@ -17,7 +17,7 @@
 </script>
 {#if analisi.letta}
   {#if analisi.c}
-    <div class="file" bind:this={cima}><Caricata breve detto="Dal file di Google del" nuova={() => vai('analisi/nuova/canali')} /><Periodo /></div>
+    <div class="file" bind:this={cima}><Caricata detto="Dal file di Google del" nuova={() => vai('analisi/nuova/canali')} /><Periodo /></div>
     <Temi solo="canali" nuovi />
     {#if nuovi || via}<div class="salva"><button class="tasto forte" onclick={salva}>{nuovi && !via ? 'Segui ' + conta(nuovi, 'canale', 'canali') : 'Salva i canali'}</button><span class="nota">{nuovi && via ? conta(nuovi, 'da seguire', 'da seguire') + ', ' + conta(via, 'da togliere', 'da togliere') : via ? conta(via, 'canale', 'canali') + ' da togliere' : 'Di ognuno entrano gli ultimi 5 video, poi i prossimi.'}</span><button class="link" onclick={() => { analisi.spunte = {}; }}>Annulla</button></div>{/if}
   {:else}<div class="stretta"><Importa titolo="h2" {fatto} /></div>{/if}

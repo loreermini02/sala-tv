@@ -9,7 +9,7 @@
   let niente = $derived(!fuori.cerco && !fuori.errore && !fuori.canali.length && !fuori.video.length);
 </script>
 <section aria-label="Fuori dalla Sala">
-  <h2>Fuori dalla Sala</h2><p class="nota">{niente ? 'Su YouTube non ho trovato altro per «' + fuori.per + '».' : 'Su YouTube. Nella Sala entra solo quello che scegli tu.'}</p>
+  <h2>Fuori dalla Sala</h2><p class="nota">{niente ? 'Su YouTube non ho trovato altro per «' + fuori.per + '».' : 'Risultati di YouTube. Nella Sala entra solo quello che aggiungi tu.'}</p>
   {#if fuori.cerco}<div class="cerco nota" role="status"><span class="punto"></span>Cerco su YouTube…</div>{/if}
   {#if fuori.errore}<div class="errore" role="alert">{fuori.errore}</div>{/if}
   {#if fuori.canali.length}

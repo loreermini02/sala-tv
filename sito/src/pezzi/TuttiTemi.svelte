@@ -12,7 +12,7 @@
 </script>
 <dialog bind:this={el} aria-labelledby="titolo-temi" onclose={chiudi} onclick={(e) => { if (e.target === el) el.close(); }}>
   <div class="dentro">
-    <h2 id="titolo-temi">Aggiungi un tema</h2><p class="nota">{liberi.length ? 'Tocca quelli che ti interessano: vanno in Auto, poi li sposti dove vuoi.' : 'Hai già aggiunto tutti i temi.'}</p>
+    <h2 id="titolo-temi">Aggiungi un tema</h2><p class="nota">{liberi.length ? 'Premi quelli che ti interessano: partono da Auto, poi li sposti dove vuoi.' : 'Hai già aggiunto tutti i temi.'}</p>
     <ListaTemi temi={liberi} {ha} {premi} />
     <div class="fila"><button class="tasto forte" onclick={() => el.close()}>Fatto</button></div>
   </div>

@@ -20,7 +20,7 @@
   let stato = $derived.by(() => {
     if (nuova) return { txt: 'Da salvare' };
     const canale = salvata.generale ? null : salvata.canali[0], vale = valeIl(salvata, canale, oggi), e = vale && eccezioneIl(salvata, oggi), x = vale ? tempo.k.oggiDi(salvata) : null, fine = e ? finoA(e, oggi) : '';
-    const c = x?.c, orari = x && fasceTxt(x.fasce), riga = !vale ? (salvata.attiva ? 'Oggi non vale' : '') : c.giorno.pausa ? 'Oggi niente video' : !x.fasce.length ? 'Oggi nessuna fascia' : 'Oggi puoi guardare' + (orari === 'tutto il giorno' ? ' ' : ': ') + orari + (x.tetto === Infinity ? ', senza limite' : ', ' + c.usati + ' di ' + x.tetto + ' min usati') + (x.anche ? '. Fino a mezzanotte conta anche «' + x.anche + '»' : '');
+    const c = x?.c, orari = x && fasceTxt(x.fasce), riga = !vale ? (salvata.attiva ? 'Oggi non vale' : '') : c.giorno.pausa ? 'Oggi niente video' : !x.fasce.length ? 'Oggi nessun orario per guardare' : 'Oggi puoi guardare' + (orari === 'tutto il giorno' ? ' ' : ': ') + orari + (x.tetto === Infinity ? ', senza limite' : ', ' + c.usati + ' di ' + x.tetto + ' min usati') + (x.anche ? '. Fino a mezzanotte vale anche «' + x.anche + '»' : '');
     return !salvata.attiva ? { txt: 'In pausa', perche: 'L’hai messa in pausa tu. I suoi canali seguono «' + nome(regole.at(-1)) + '».' } : e ? { txt: 'In pausa', perche: 'Eccezione in corso: «' + nomeE(e) + '», ' + (fine === oggi ? 'solo oggi.' : 'fino ' + conArt('a', fine, oggi) + '.'), riga } : { txt: 'Attiva', si: true, riga };
   });
   let domani = $derived(!nuova && tempo.k.daDomani(salvata, sala.seguiti.map((c) => c.id)));
@@ -40,10 +40,10 @@
 <article id="regola-{r.id}">
   <button class="testa" aria-expanded={aperta} onclick={apri}><i class="tinta" style:background={colore(r)}></i>
     <span class="cosa"><span class="titolo">{nome(r)}<Icona nome={aperta ? 'su' : 'giu'} lato={14} spesso={2.6} /></span>
-      <span class="canali">{#if r.generale}{regole.length > 1 ? 'Tutto quello che non ha una regola sua' : 'Vale per tutto'}{:else if !r.canali.length}Nessun canale scelto{:else}{#each r.canali.slice(0, 5) as id (id)}<Logo c={can(id)} lato={24} />{/each}<span>{r.canali.slice(0, 3).map(nomeC).join(', ')}{r.canali.length > 3 ? ' e altri ' + (r.canali.length - 3) : ''}</span>{/if}</span>
+      <span class="canali">{#if r.generale}{regole.length > 1 ? 'Regola di base, per i canali senza una regola loro' : 'Regola di base'}{:else if !r.canali.length}Nessun canale scelto{:else}{#each r.canali.slice(0, 5) as id (id)}<Logo c={can(id)} lato={24} />{/each}<span>{r.canali.slice(0, 3).map(nomeC).join(', ')}{r.canali.length > 3 ? ' e altri ' + (r.canali.length - 3) : ''}</span>{/if}</span>
       {#if stato.perche}<span class="perche">{stato.perche}</span>{/if}{#if stato.riga}<span class="oggi">{stato.riga}</span>{/if}</span>
     <span class={['stato', { si: stato.si, nuova }]}>{stato.txt}</span></button>
-  {#if domani}<div class="avviso" role="status">Quello che hai allargato vale da domani.</div>{/if}
+  {#if domani}<div class="avviso" role="status">Il tempo che hai aggiunto vale da domani.</div>{/if}
   {#if aperta}<div class="dentro" transition:apre>
     {#if !r.generale}
       <div><Interruttore riga forte si={r.attiva} cambia={(attiva) => metti({ attiva })} testo="Regola attiva" nota="Se la metti in pausa, i suoi canali seguono «{nome(regole.at(-1))}»" />
@@ -52,17 +52,17 @@
     {/if}
     <div><strong>Giorni e orari</strong>
       {#if !r.generale}<div class="fila giorni" role="group" aria-label="In quali giorni vale">{#each GIORNI as n, i (n)}<button class="scegli stretto" aria-pressed={r.giorni[i].attivo} aria-label={n} onclick={() => mettiGiorni([i], { attivo: !r.giorni[i].attivo })}>{corto(i)}</button>{/each}</div>{/if}
-      <Settimana giorni={r.giorni} cambia={mettiGiorni} colore={colore(r)} /><div class="nota">Dove è colorato puoi guardare. Tocca un giorno per cambiarlo.</div></div>
+      <Settimana giorni={r.giorni} cambia={mettiGiorni} colore={colore(r)} /><div class="nota">Dove è colorato puoi guardare. Premi un giorno per cambiarlo.</div></div>
     <div><strong>Quanto guarderesti</strong><Effetto {r} {regole} /></div>
     <div><div class="capo"><div><strong>Eccezioni</strong>{#if !r.eccezioni.length}<div class="nota">Date in cui l’orario cambia, come vacanze o esami.</div>{/if}</div>
         <div class="fila">{#if r.generale && !r.eccezioni.some((e) => e.feste)}<button class="link" onclick={() => { metti({ eccezioni: [...r.eccezioni, FESTIVI] }); eccezione = 'feste'; }}>Festività italiane</button>{/if}<button class="link" onclick={nuovaEccezione}>Aggiungi eccezione</button></div></div>
       {#each r.eccezioni as e (e.id)}<Eccezione {e} {r} salvata={nuova ? null : salvata} conAnche={!e.feste && eccezioneNuova(regole, r, e) && regole.some((o) => o.id !== r.id)} aperta={eccezione === e.id} apri={() => { eccezione = eccezione === e.id ? null : e.id; }} metti={(d) => mettiE(e.id, d)} elimina={() => { metti({ eccezioni: r.eccezioni.filter((x) => x.id !== e.id) }); }} />{/each}</div>
     {#if inBozza}<div class="piede">
-      {#if guaio === 'altrove'}<div class="male" role="alert"><strong>Questa regola è cambiata su un altro dispositivo</strong><div>Quale tieni?</div><div class="fila"><button class="tasto bianco" disabled={salvo} onclick={() => tieni(true)}>Questa</button><button class="tasto bianco" disabled={salvo} onclick={() => tieni(false)}>L’altra</button></div></div>
+      {#if guaio === 'altrove'}<div class="male" role="alert"><strong>Questa regola è cambiata su un altro dispositivo</strong><div>Quale versione tieni?</div><div class="fila"><button class="tasto bianco" disabled={salvo} onclick={() => tieni(true)}>Questa</button><button class="tasto bianco" disabled={salvo} onclick={() => tieni(false)}>Quella dell’altro dispositivo</button></div></div>
       {:else}
         {#if no}<div class="male" role="alert"><strong>Così non si può salvare</strong><div>{no.txt}</div>{#if no.rimedio}<button class="tasto bianco" disabled={salvo} onclick={() => salva(no.togli)}>{no.rimedio}</button>{/if}</div>{/if}
         {#if guaio === 'rete'}<div class="male" role="alert"><strong>Non salvata</strong><div>Supabase non risponde. Le modifiche sono ancora qui e per ora vale la regola di prima.</div></div>{/if}
-        {#if avvisa}<div class="prima" role="status">Prima salva o annulla questa.</div>{/if}
+        {#if avvisa}<div class="prima" role="status">Prima salva o annulla le modifiche a questa regola.</div>{/if}
         <div class="fila salva">{#if !no}<button class="tasto forte" disabled={salvo} onclick={() => salva()}>{salvo ? 'Salvo…' : guaio === 'rete' ? 'Riprova' : nuova ? 'Salva regola' : 'Salva le modifiche'}</button>{/if}<button class="link" onclick={annulla}>Annulla</button></div>
       {/if}</div>
     {:else if !r.generale}

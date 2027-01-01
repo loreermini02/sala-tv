@@ -17,7 +17,7 @@
     try {
       if (eCanale(q)) { const c = await fai('trova_canale', { p_testo: q }); trovati = c ? [c] : []; }
       else trovati = mettiInFila(await fai('cerca_canali', { p_parole: q }), q);
-    } catch (x) { errore = DETTI[tipoDi(x)] || 'Qualcosa non ha funzionato. Riprova.'; }
+    } catch (x) { errore = DETTI[tipoDi(x)] || 'La ricerca non è riuscita. Riprova.'; }
     cerco = false;
   }
   const pulisci = () => { testo = ''; trovati = null; errore = ''; };

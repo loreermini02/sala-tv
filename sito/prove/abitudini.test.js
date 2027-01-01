@@ -21,7 +21,7 @@ test('i sei fatti', () => {
   const l = Array.from({ length: 28 }, (_, f) => [0, 40].map((m) => ({ id: f + '-' + m, canale: 'a', tema: 'storia', fa: 27 - f, giorno: (f + 3) % 7, minuto: 1265 + m, t: f * 864e5 + (1265 + m) * 6e4 }))).flat();
   const x = Object.fromEntries(fatti(l, 28, 2, (t) => t.toUpperCase()));
   assert.equal(x['Metà dei video li apri'], 'tra le 21 e le 22'); assert.equal(x['L’ultimo del giorno, di solito'], 'verso le 21:45'); assert.equal(x['Nel fine settimana'], 'come negli altri giorni');
-  assert.equal(x['Dopo averne aperto uno'], '10 volte su 10 continui, di solito fino a 2'); assert.equal(x['Tra le 21 e le 22 guardi soprattutto'], 'STORIA');
+  assert.equal(x['Dopo averne aperto uno'], '10 volte su 10 ne apri altri, di solito 2 di fila'); assert.equal(x['Tra le 21 e le 22 guardi soprattutto'], 'STORIA');
   assert.equal(mappa(l)[3][21], 8); assert.deepEqual(fatti([], 28, 2), []);
 });
 test('i temi: 3% entra, tra 1 e 3 aspetta, sotto l’1% non si vede e non conta', () => {

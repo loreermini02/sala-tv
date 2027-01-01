@@ -10,7 +10,7 @@ class Aggiunte {
   video = $state.raw([]);          // accanto a ogni video, dopo il segnalibro: (nodo, video, grande)
   impostazioni = $state.raw([]);   // sezioni in fondo alle Impostazioni: (nodo)
   senzaRete = $state.raw(null);    // quello che resta aperto senza internet: { voce, video: Set di id, dettagli(id) }
-  accesso = $state.raw(null);      // mandata l'email per entrare, che cosa fare: (nodo). Prende il posto di "Tocca il link nell'email"
+  accesso = $state.raw(null);      // mandata l'email per entrare, che cosa fare: (nodo). Prende il posto di "Apri il link nell'email"
   tiene = [];                      // (video) → vero se l'aggiunta ci tiene: un video più adatto dello stesso canale non gli prende il posto
   player = null;                   // (video) → niente, oppure (nodo, opzioni) → un player con gli stessi metodi di quello di YouTube
 }

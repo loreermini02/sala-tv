@@ -25,11 +25,11 @@ class Guida {
     if (!this.serve || !analisi.letta || (this.d.dopo && tempo.giorno < this.d.dopo)) return null;
     if (!analisi.c) return !this.chiesto ? null : tempo.giorno > piuGiorni(this.chiesto, SCADE)
       ? { titolo: 'Hai ancora il file di Google?', testo: 'Google lo tiene per circa 7 giorni. Se l’hai scaricato caricalo, altrimenti chiedilo di nuovo.', si: 'Vai al file', dove: 'analisi/nuova' }
-      : { titolo: 'È arrivato il file di Google?', testo: 'Caricalo quando ti scrivono: ti propongo orari, interessi e canali da quello che guardi già.', si: 'Carica il file', dove: 'analisi/nuova' };
+      : { titolo: 'È arrivato il file di Google?', testo: 'Google ti scrive quando è pronto. Caricalo qui: ti propongo orari, interessi e canali da quello che guardi già.', si: 'Carica il file', dove: 'analisi/nuova' };
     if (!this.restano.length) return null;
     if (this.restano.length === 1 && this.restano[0] === 'interessi') return !analisi.pronti && analisi.conti.fase !== 'errore' ? null
       : { titolo: analisi.pronti ? 'Ora so di cosa parlano i tuoi video' : 'Non ho finito di riconoscere i temi', testo: analisi.pronti ? 'Scegli quali temi contano di più per te.' : 'Riprendo da dove ero.', si: 'Vai agli interessi', dove: 'guida/interessi' };
-    return { titolo: 'Riprendi da dove eri', testo: 'Dalla tua cronologia restano da scegliere ' + elenco(this.restano) + '.', si: 'Riprendi', dove: 'guida' };
+    return { titolo: 'Riprendi da dove eri', testo: 'Dalla tua cronologia di YouTube restano da scegliere ' + elenco(this.restano) + '.', si: 'Riprendi', dove: 'guida' };
   });
 }
 export const guida = new Guida();

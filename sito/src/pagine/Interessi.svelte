@@ -16,10 +16,10 @@
 {:else}
   <div class="pagina entra">
     <div class="capo"><h1>Interessi</h1><p>Più un tema sta in alto, più i suoi video stanno in alto nella Home e più te ne suggerisco da canali che non segui.</p></div>
-    {#if !analisi.c}<div class="riquadro invito"><div><strong>Vuoi partire da quello che guardi?</strong><p>Con la tua cronologia di YouTube qui vedi quanto guardi di ogni tema, e in Canali quali canali tornano più spesso.</p></div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>{/if}
+    {#if !analisi.c}<div class="riquadro invito"><div><strong>Vuoi partire da quello che guardi?</strong><p>Con la tua cronologia di YouTube qui vedi quanto guardi di ogni tema, e in Canali quali canali apri più spesso.</p></div><button class="tasto bianco" onclick={carica}>Carica la cronologia</button></div>{/if}
     <dl aria-label="Da dove vengono i numeri">
-      <div><dt>Adesso, nella Sala</dt><dd>{sala.uso.finiti ? conta(sala.uso.finiti, 'video finito', 'video finiti') : 'Nessun video finito'} negli ultimi {DA} giorni{sala.uso.finiti ? ', ' + ore(sala.uso.minuti) + ' in tutto' : ''}. {sala.uso.basta ? 'Si aggiorna da sola.' : 'Da ' + FINITI + ' in poi vedi qui quanto guardi di ogni tema.'}</dd></div>
-      {#if analisi.c}<div><dt>Prima, su YouTube</dt><dd><Caricata breve nuova={carica} detto="{conta(analisi.nel.length, 'video aperto', 'video aperti')}, dal file del" /></dd><Periodo /></div>{/if}
+      <div><dt>Adesso, nella Sala</dt><dd>{sala.uso.finiti ? conta(sala.uso.finiti, 'video finito', 'video finiti') : 'Nessun video finito'} negli ultimi {DA} giorni{sala.uso.finiti ? ', ' + ore(sala.uso.minuti) + ' in tutto' : ''}. {sala.uso.basta ? 'Il conto si aggiorna da solo.' : 'Quando ne avrai finiti ' + FINITI + ', qui vedrai quanto guardi di ogni tema.'}</dd></div>
+      {#if analisi.c}<div><dt>Prima, su YouTube</dt><dd><Caricata nuova={carica} detto="{conta(analisi.nel.length, 'video aperto', 'video aperti')}, file del" /></dd><Periodo /></div>{/if}
     </dl>
     <Temi />
   </div>

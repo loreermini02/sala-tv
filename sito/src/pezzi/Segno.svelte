@@ -18,9 +18,9 @@
   $effect(() => { if (!su) return; const via = (e) => { if (!casa.contains(e.target)) chiudi(); }; document.addEventListener('pointerdown', via); return () => { document.removeEventListener('pointerdown', via); clearTimeout(attesa); }; });
   let r = $derived(maiuscola(c.ripiano)), finiti = $derived(!c.finiti ? 'non ne hai finito nessuno' : c.finiti === 1 ? 'ne hai finito 1' : 'ne hai finiti ' + c.finiti);
   let spento = $derived(analisi.spento(tema.id));
-  let perche = $derived(c.via ? 'Negli ultimi ' + LUNGO + ' giorni ne sono arrivati ' + c.arrivati + ' e non ne hai finito nessuno.' : c.piu ? 'Negli ultimi ' + DA + ' giorni ' + finiti + ' su ' + c.tutti + '. In ' + r + ' me ne aspetterei circa ' + c.attesi + '.'
-    : c.pochi ? 'Negli ultimi ' + DA + ' giorni ' + (c.arrivati ? c.arrivati === 1 ? 'ne è arrivato solo 1' : 'ne sono arrivati solo ' + c.arrivati : 'non ne è arrivato nessuno') + (spento ? ', e i Suggeriti di questo tema sono spenti.' : ': forse segui pochi canali che ne parlano.')
-    : 'Negli ultimi ' + DA + ' giorni ne sono arrivati ' + c.arrivati + ' e ' + finiti + (c.meta ? ', ' + c.meta + (c.meta === 1 ? ' lasciato' : ' lasciati') + ' a metà' : '') + '. In ' + r + ' me ne aspetterei circa ' + c.attesi + '.');
+  let perche = $derived(c.via ? 'Negli ultimi ' + LUNGO + ' giorni sono arrivati ' + c.arrivati + ' video di questo tema e non ne hai finito nessuno.' : c.piu ? 'Negli ultimi ' + DA + ' giorni hai finito ' + c.tutti + ' video, ' + c.finiti + ' di questo tema. Con ' + r + ' me ne aspetterei circa ' + c.attesi + '.'
+    : c.pochi ? 'Negli ultimi ' + DA + ' giorni ' + (c.arrivati ? c.arrivati === 1 ? 'è arrivato solo 1 video' : 'sono arrivati solo ' + c.arrivati + ' video' : 'non è arrivato nessun video') + ' di questo tema' + (spento ? ', e i suoi Suggeriti sono spenti.' : ': forse segui pochi canali che ne parlano.')
+    : 'Negli ultimi ' + DA + ' giorni sono arrivati ' + c.arrivati + ' video di questo tema e ' + finiti + (c.meta ? ', ' + c.meta + (c.meta === 1 ? ' lasciato' : ' lasciati') + ' a metà' : '') + '. Con ' + r + ' me ne aspetterei circa ' + c.attesi + ' finiti.');
   // Dopo il cambio il segno sparisce: prima si tiene da parte quello che serve per dirlo.
   function auto() { const { id, nome } = tema, da = c.ripiano; chiudi(); analisi.sposta(id, 'automatico'); sala.avverti(nome + ' passa in Auto quando salvi.', () => analisi.sposta(id, da)); }
   function togli() { const { id, nome } = tema, da = c.ripiano; chiudi(); analisi.sposta(id, 'rimossi'); sala.avverti(nome + ' esce dai tuoi interessi quando salvi.', () => analisi.sposta(id, da)); }
@@ -32,7 +32,7 @@
   {#if su}<span class={['velo', { sopra: dove.sopra }]} style:left="{dove.sposta - 20}px" style:width="{LARGO}px" role="group" aria-label="Perché" transition:sfuma>
     <span class="foglio" draggable="true" ondragstart={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       <strong>{c.via ? 'Non ti interessa più?' : 'È in ' + r + ', ma ne guardi ' + (c.piu ? 'di più' : 'poco')}</strong><span class="perche">{perche}</span>
-      <span class="perche">{c.via ? 'Se cambi idea lo ritrovi in «Aggiungi un tema».' : 'In Auto il peso segue la tua routine e cambia da solo.'}</span>
+      <span class="perche">{c.via ? 'Se cambi idea lo ritrovi in «Aggiungi un tema».' : 'In Auto decide la Sala quanto spazio dargli, da quello che finisci.'}</span>
       <span class="fila"><button class="tasto forte" onclick={c.via ? togli : auto}>{c.via ? 'Toglilo' : 'Metti in Auto'}</button><button class="tasto" onclick={lascia}>Lascia così</button>
         {#if c.via && c.ripiano !== 'automatico'}<button class="link" onclick={auto}>Metti in Auto</button>{:else if c.pochi && spento}<button class="link" onclick={() => { chiudi(); analisi.premi(tema.id); }}>Riattiva i Suggeriti</button>{:else if c.pochi}<a class="link" href="#/canali">Cerca canali</a>{/if}</span></span></span>{/if}
 </span>

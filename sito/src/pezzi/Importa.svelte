@@ -17,7 +17,7 @@
   // Nel file c'era anche la cronologia: la usa Interessi, qui servono le iscrizioni.
   async function caricata() {
     const l = await analisi.iscrizioni().catch(() => []);
-    if (l.length) { da = analisi.dati.caricato; mostra(l); } else errore = 'Ho la cronologia, ma nel file non ci sono iscrizioni. Su Takeout, tra i dati di YouTube, spunta anche quelle.';
+    if (l.length) { da = analisi.dati.caricato; mostra(l); } else errore = 'Ho letto la cronologia di YouTube, ma nel file non ci sono iscrizioni. Su Takeout, tra i dati di YouTube, spunta anche quelle.';
   }
   const cambia = (id) => { const s = new Set(scelti); if (!s.delete(id)) s.add(id); scelti = s; };
   function aggiungi() { sala.importa(mancano.filter((r) => scelti.has(r.id))); fatto(); }
@@ -25,11 +25,11 @@
 <svelte:element this={titolo} class="titolo">Porta qui i canali di YouTube</svelte:element>
 {#if !righe && cerco}<p role="status">Un momento…</p>
 {:else if !righe}
-  <p>Con il file di Google vedi i canali che guardi e quelli a cui sei iscritto, e scegli tu quali tenere. Lo stesso file vale anche per Interessi.</p>
+  <p>Con il file di Google vedi i canali che guardi e quelli delle tue iscrizioni, e scegli tu quali tenere. Lo stesso file serve anche in Interessi.</p>
   {#if errore}<div class="errore" role="alert">{errore}</div>{/if}
   <CaricaCronologia fatto={caricata} iscrizioni={(l) => { da = ''; mostra(analisi.iscrivi(l)); }} />
 {:else}
-  <p>{righe.length === 1 ? 'Nel file c’è 1 canale.' : 'Nel file ci sono ' + righe.length + ' canali.'}{gia ? (gia === 1 ? ' Uno lo segui già.' : ' ' + gia + ' li segui già.') : ''}{da ? ' È lo stesso file di Interessi, caricato il ' + dataTxt(da) + ' ' + da.slice(0, 4) + '.' : ''} <button class="link" onclick={() => { righe = null; errore = ''; }}>Carica un file più recente</button></p>
+  <p>{righe.length === 1 ? 'Nel file c’è 1 canale.' : 'Nel file ci sono ' + righe.length + ' canali.'}{gia ? (gia === 1 ? ' Uno lo segui già.' : ' ' + gia + ' li segui già.') : ''}{da ? ' È lo stesso file di Interessi, caricato il ' + dataTxt(da) + ' ' + da.slice(0, 4) + '.' : ''} <button class="link" onclick={() => { righe = null; errore = ''; }}>Carica un file nuovo</button></p>
   {#if !mancano.length}<strong>Li segui già tutti: non c’è niente da aggiungere.</strong>
   {:else}
     <div class="fila sopra">{#if mancano.length > 12}<input class="cerca" type="text" autocomplete="off" bind:value={q} aria-label="Cerca nell’elenco" placeholder="Cerca nell’elenco">{/if}<button class="tasto" onclick={() => { scelti = new Set(tutti ? [] : mancano.map((r) => r.id)); }}>{tutti ? 'Togli la spunta a tutti' : 'Spunta tutti'}</button></div>

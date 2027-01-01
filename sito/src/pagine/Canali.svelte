@@ -21,7 +21,7 @@
     : r.campo === 'interesse' ? (r.valore ? (r.verso === 'si' ? 'solo su ' : 'niente su ') + elenco(r.valore.split(',').map((t) => minuscola(sala.temaDi.get(t)?.nome || t))) : '')
     : r.campo === 'lingua' ? (r.verso === 'si' ? 'solo in ' : 'non in ') + (LINGUE[r.valore] || r.valore) : (r.verso === 'si' ? 'solo ' : 'niente ') + PLURALE[r.valore];
   const regoleDi = (id) => aParole(sala.filtri.filter((f) => (f.canale || null) === id), detta);
-  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', regoleDi(id)].filter(Boolean).join(', ').replace(/^\(?./, (x) => x.toUpperCase()) || (id ? 'Tutti i video' : 'Nessuna regola');
+  const nota = (id, c) => [c?.quanti ? conta(c.quanti) + ' ' + OGNI[c.ogni] : '', regoleDi(id)].filter(Boolean).join(', ').replace(/^\(?./, (x) => x.toUpperCase()) || (!id ? 'Nessuna regola: entrano tutti i video' : regoleDi(null) ? 'Valgono solo le regole di tutti i canali' : 'Entrano tutti i video');
   let generali = $state();
   async function apriGenerali() { aperto = 'tutti'; await tick(); generali?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 </script>
@@ -43,8 +43,8 @@
     <div class="riga">
       {#if c}<a href="#/canale/{id}" tabindex="-1" aria-hidden="true"><Logo {c} /></a>{:else}<span class="tutti"><Icona nome="tutti" lato={20} pieno /></span>{/if}
       <div class="chi">
-        {#if c}<a class="nome" href="#/canale/{id}">{c.nome}</a> <span class="n">{conta(quanti[id]?.length || 0)}</span>{:else}<h2 class="nome">Regole per tutti i canali</h2><p>Valgono per ogni canale che segui, oltre alle regole che dai a uno solo.</p>{/if}
-        <button class="regole nota" aria-expanded={aperto === (id || 'tutti')} aria-label="Regole di {c ? c.nome : 'tutti i canali'}" onclick={() => { aperto = aperto === (id || 'tutti') ? null : id || 'tutti'; }}>{c?.arriva ? 'Arrivano gli ultimi 5 video…' : c?.problema === 'vuoto' ? 'Non trovo più i suoi video su YouTube' : nota(id, c)}<Icona nome={aperto === (id || 'tutti') ? 'su' : 'giu'} lato={14} spesso={3} /></button>
+        {#if c}<a class="nome" href="#/canale/{id}">{c.nome}</a> <span class="n">{conta(quanti[id]?.length || 0)}</span>{:else}<h2 class="nome">Regole di ingresso per tutti i canali</h2><p>Decidono quali video entrano nella Sala da ogni canale che segui. In più, ogni canale può avere le sue.</p>{/if}
+        <button class="regole nota" aria-expanded={aperto === (id || 'tutti')} aria-label="Regole di ingresso di {c ? c.nome : 'tutti i canali'}" onclick={() => { aperto = aperto === (id || 'tutti') ? null : id || 'tutti'; }}>{c?.arriva ? 'Arrivano gli ultimi 5 video…' : c?.problema === 'vuoto' ? 'Non trovo più i suoi video su YouTube' : nota(id, c)}<Icona nome={aperto === (id || 'tutti') ? 'su' : 'giu'} lato={14} spesso={3} /></button>
       </div>
       {#if c}<Interruttore si={c.attivo} cambia={(si) => sala.canale(id, { attivo: si })} testo="Fai entrare i video nuovi di {c.nome}" nascosto />{/if}
     </div>

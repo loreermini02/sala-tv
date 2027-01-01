@@ -9,14 +9,14 @@
   // temi: { id, nome, tinta }, dal più guardato. Quanto si guardano lo dice la tabella sotto le torte.
   // segni: i temi che non rispecchiano quello che si guarda, dalla funzione fuoriPosto.
   let { temi, segni = new Map() } = $props();
-  const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala da quello che finisci qui'], altri: ['Altri temi', 'Meno del 3% dei video su YouTube'], rimossi: ['Rimossi', 'Clicca su un tema per rimetterlo'] };
+  const NOMI = { molto: ['Molto', 'In alto nella Home'], normale: ['Normale', 'A metà della Home'], poco: ['Poco', 'In basso nella Home'], automatico: ['Auto', 'Decide la Sala, da quello che finisci'], altri: ['Altri temi', 'Ognuno meno del 3% dei video che apri su YouTube'], rimossi: ['Rimossi', 'Premi un tema per rimetterlo'] };
   // Senza cronologia, o finché i temi non si sanno, ci sono solo gli interessi della Sala.
   let mostrati = $derived(RIPIANI.filter((r) => r !== 'altri' || analisi.pronti));
   const PRIMI = 12, fermo = matchMedia('(prefers-reduced-motion: reduce)');
   let tutti = $state(false), preso = $state(''), sopra = $state('');
   let di = $derived(Object.groupBy(temi, (t) => analisi.ripiani[t.id]));
   let uno = $derived(posti(sala.imp.consigli_al_giorno || 5, temi.filter((t) => dentro(analisi.ripiani[t.id]) && !analisi.spento(t.id)).map((t) => analisi.ripiani[t.id])));
-  const dice = (r) => r === 'rimossi' ? 'Nessun video suggerito' : r === 'altri' ? 'Clicca su un tema per aggiungerlo' : sala.imp.consigli_accesi === false ? 'Suggeriti spenti in Impostazioni' : aSettimana(r, uno);
+  const dice = (r) => r === 'rimossi' ? 'Nessun video suggerito' : r === 'altri' ? 'Premi un tema per aggiungerlo' : sala.imp.consigli_accesi === false ? 'Suggeriti spenti in Impostazioni' : aSettimana(r, uno);
   const vuoto = (r) => r === 'rimossi' ? 'I temi che rimuovi restano qui finché non salvi. Poi li ritrovi in «Aggiungi un tema».' : r === 'automatico' || r === 'altri' ? 'Nessun tema' : 'Trascina qui un tema';
   // Il tema scivola da un ripiano all'altro: si guarda dov'era prima di ridisegnare.
   let casa = $state(), erano = new Map();
@@ -48,7 +48,7 @@
         {#each visti as t (t.id)}{const si = $derived(dentro(r))}{const spento = $derived(si && analisi.spento(t.id))}
           <div class={['pil', { spento, fuori: !si, via: preso === t.id }]} role="presentation" draggable="true" data-tema={t.id}
             ondragstart={(e) => { preso = t.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.nome); }} ondragend={finito}>
-            {#if si}<span role="switch" tabindex="0" class="luce" id="tema-{t.id}" aria-checked={!spento} aria-label="Suggeriti di {t.nome}" title={spento ? 'Suggeriti spenti. Clicca per riaccenderli.' : 'Suggeriti accesi. Clicca per spegnerli.'} onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)}><Lampada spenta={spento} tinta={t.tinta} /></span><span class="tocca">{t.nome}</span>
+            {#if si}<span role="switch" tabindex="0" class="luce" id="tema-{t.id}" aria-checked={!spento} aria-label="Suggeriti di {t.nome}" title={spento ? 'Suggeriti spenti. Premi per riaccenderli.' : 'Suggeriti accesi. Premi per spegnerli.'} onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)}><Lampada spenta={spento} tinta={t.tinta} /></span><span class="tocca">{t.nome}</span>
             {:else}<span role="button" tabindex="0" class="tocca" id="tema-{t.id}" onclick={() => analisi.premi(t.id)} onkeydown={(e) => tasto(e, t)} title={r === 'rimossi' ? 'Rimetti dov’era' : 'Aggiungi agli interessi'}><i style:background={t.tinta}></i>{t.nome}</span>{/if}
             {#if si && segni.has(t.id)}<Segno tema={t} c={segni.get(t.id)} />{/if}
             {#if si}<span role="button" tabindex="0" class="togli" aria-label="Rimuovi {t.nome} dagli interessi" title="Rimuovi dagli interessi" onclick={() => analisi.sposta(t.id, 'rimossi')} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); analisi.sposta(t.id, 'rimossi'); } }}>×</span>{/if}
