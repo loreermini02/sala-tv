@@ -34,7 +34,7 @@
       <strong>{c.via ? 'Non ti interessa più?' : 'È in ' + r + ', ma ne guardi ' + (c.piu ? 'di più' : 'poco')}</strong><span class="perche">{perche}</span>
       <span class="perche">{c.via ? 'Se cambi idea lo ritrovi in «Aggiungi un tema».' : 'In Auto decide la Sala quanto spazio dargli, da quello che finisci.'}</span>
       <span class="fila"><button class="tasto forte" onclick={c.via ? togli : auto}>{c.via ? 'Toglilo' : 'Metti in Auto'}</button><button class="tasto" onclick={lascia}>Lascia così</button>
-        {#if c.via && c.ripiano !== 'automatico'}<button class="link" onclick={auto}>Metti in Auto</button>{:else if c.pochi && spento}<button class="link" onclick={() => { chiudi(); analisi.premi(tema.id); }}>Riattiva i Suggeriti</button>{:else if c.pochi}<a class="link" href="#/canali">Cerca canali</a>{/if}</span></span></span>{/if}
+        {#if c.via && c.ripiano !== 'automatico'}<button class="link" onclick={auto}>Metti in Auto</button>{:else if c.pochi && spento}<button class="link" onclick={() => { chiudi(); analisi.premi(tema.id); }}>Riattiva i Suggeriti</button>{/if}</span></span></span>{/if}
 </span>
 <style>
   .segno { position: relative; display: inline-flex; }
