@@ -31,14 +31,14 @@
   let capitoli = $derived(dettagli?.capitoli || []), parte = $derived(capitoli.findLastIndex((c) => c[0] <= punto + 0.5));
   let manca = $derived(v?.durata ? Math.max(0, (v.durata - punto) / vel) : null);
   // La regola che conta per questo video. A tempo scaduto si può finire solo quello che stava già andando.
-  let c = $derived(v && tempo.k.diVideo(v.canale, id)), scaduto = $derived(!!c && !c.vede(id)), corre = $state(false), finendo = $state(false);
+  let c = $derived(v && tempo.di(v)), scaduto = $derived(!!c && !c.vede(id)), corre = $state(false), finendo = $state(false);
   let nonPuo = $derived(scaduto && !(sala.imp.finisci_video !== false && modo !== 'finito' && (corre || finendo)));
   let regola = $derived(c && (tempo.scelte.ora.find((r) => r.id === c.id) || tempo.scelte.prima.find((r) => r.id === c.id))), ecc = $derived(regola && eccezioneIl(regola, tempo.k.oggi));
   let poi = $derived(c?.fuori ? tempo.k.aperture(c).find((f) => f[0] > tempo.k.adesso) : null), quadro = $derived(c && tempoDi(c, tempo.k.adesso, poi ? poi[0] : null));
   let minuti = $derived(manca == null ? null : Math.ceil(manca / 60)), guasto = $derived(!!FERMI[modo]);
   let vivo = $derived(!!v && !tolto && !nonPuo && (modo === 'carica' || modo === 'va'));
   $effect(() => { palco.vivo = vivo; });
-  $effect(() => { tempo.video = v ? { id, canale: v.canale, libero: !nonPuo, guasto, minuti, finito: modo === 'finito', vivo } : null; });
+  $effect(() => { tempo.video = v ? { id, canale: v.canale, temi: v.temi, libero: !nonPuo, guasto, minuti, finito: modo === 'finito', vivo } : null; });
   $effect(() => { tempo.suona = va && v ? { video: id, canale: v.canale } : null; });
   const comandi = tempo.player = { ferma: () => p?.pauseVideo?.(), riparti: () => p?.playVideo?.(), chiudi: () => { if (mini) chiudi(); } };
   // Finito il tempo il player si chiude; quando riapre, o con un Time Extra, riprende da dov'era.
@@ -111,7 +111,7 @@
     if (!va) return;
     if (scaduto) finendo = true;
     // Se cambia chi paga, per esempio finito il limite comincia un Time Extra, i secondi di prima si mandano a parte.
-    const chi = tempo.guarda(v.canale, id); if (paga && secondi && JSON.stringify(chi) !== JSON.stringify(paga)) manda();
+    const chi = tempo.guarda(v); if (paga && secondi && JSON.stringify(chi) !== JSON.stringify(paga)) manda();
     paga = chi; secondi++; if (++conta >= OGNI || tempo.parte) manda();
   }
   async function manda() {
@@ -156,7 +156,7 @@
 </script>
 <section aria-label={mini ? 'Mini-Player' : 'Video'} class={mini ? 'mini' : 'entra'}>
   {#if !mini}<div class="barra"><button class="torna" onclick={indietro}><Icona nome="sinistra" lato={20} />Indietro</button>
-    {#if c && regola}<div class="quanto"><span>{#each quadro.pezzi as x (x.sotto)}<b class={{ poco: x.poco }}>{x.riga}</b>{:else}{#if !nonPuo}<b>Senza limiti</b>{/if}{/each}</span>{#if tempo.k.piu || ecc}<span class="vale"><i style:background={colore(regola)}></i>Regola: {tempo.k.nome(regola)}{ecc ? ', ' + nomeE(ecc) : ''}</span>{/if}</div>{/if}</div>{/if}
+    {#if c && regola}<div class="quanto"><span>{#each quadro.pezzi as x (x.sotto)}<b class={{ poco: x.poco }}>{x.riga}</b>{:else}{#if !nonPuo}<b>Senza limiti</b>{/if}{/each}</span>{#if tempo.k.piu || ecc}<span class="vale">{c.tutti.length > 1 ? 'Valgono insieme:' : 'Regola:'}{#each c.tutti as x (x.id)}{const r = $derived(tempo.regola(x.id))}{#if r}<span class="una"><i style:background={colore(r)}></i>{tempo.k.nome(r)}{r.id === regola.id && ecc ? ', ' + nomeE(ecc) : ''}</span>{/if}{/each}</span>{/if}</div>{/if}</div>{/if}
   <div class="palco">
     <div class="player">
       {#if v && modo === 'carica'}<div class="sotto"><Copertina {v} grande subito /></div>{/if}
@@ -237,6 +237,8 @@
   .quanto b { margin-left: 14px; font-weight: 600; white-space: nowrap; }
   .quanto .poco { color: var(--arancio); }
   .quanto .vale { display: flex; align-items: center; justify-content: flex-end; gap: 7px; color: #D9C2D0; }
+  .vale { flex-wrap: wrap; }
+  .una { display: flex; align-items: center; gap: 6px; }
   .vale i { flex: none; width: 10px; height: 10px; border: 1.5px solid #F7EAF3; border-radius: 3px; }
   .chiuso { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #4A1439 0, #7E2C66 16px, #5C1A49 30px, #4A1439 40px); color: #fff; }
   .velo { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; border-bottom: 8px solid var(--arancio); background: rgba(42, 10, 33, .72); padding: 0 24px; text-align: center; }

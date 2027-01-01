@@ -4,12 +4,12 @@
   import { tempo } from '../lib/tempo.svelte.js';
   import { rotta } from '../lib/rotta.svelte.js';
   import { avvisiDi, suona } from '../lib/avvisi.js';
-  import { avvisoDi, momenti } from '../lib/conti.js';
+  import { avvisoDi, momenti, nomeEx } from '../lib/conti.js';
   import { hh, tanti } from '../lib/orari.js';
   import { sale } from '../lib/moto.js';
   let a = $derived(avvisiDi(sala.imp)), adesso = $derived(tempo.k.adesso), nelVideo = $derived(rotta.pagina === 'video' || !!tempo.video?.vivo);
   // Durante un video, anche in piccolo, conta solo la sua regola. Nelle altre pagine quella che finisce prima; chiuso il suo avviso, tocca alla successiva.
-  let conti = $derived(!tempo.giorno ? [] : nelVideo ? (tempo.video?.libero && !tempo.video.guasto ? [tempo.k.diVideo(tempo.video.canale, tempo.video.id)] : []) : tempo.k.righe.filter((x) => x.c && !x.c.chiusa).map((x) => x.c));
+  let conti = $derived(!tempo.giorno ? [] : nelVideo ? (tempo.video?.libero && !tempo.video.guasto ? [tempo.di(tempo.video)] : []) : tempo.k.righe.filter((x) => x.c && !x.c.chiusa).map((x) => x.c));
   let vicini = $derived(conti.map((c) => avvisoDi(c, a, adesso))), W = $derived(vicini.filter((w) => w.m !== null && tempo.chiusi[w.c.id] !== w.m).sort((x, y) => x.manca - y.manca)[0]);
   let ora = $state(null), sec = 5, fermato = false;   // l'avviso che si vede adesso
   function batti() {
@@ -34,9 +34,9 @@
     if (tempo.prova) return [a.fascia || !a.limite ? 'La fascia finisce tra ' + tanti(a.prima) : a.prima === 1 ? 'Ti resta 1 minuto per oggi' : 'Ti restano ' + a.prima + ' minuti per oggi', 'È una prova: sparisce da solo dopo 5 secondi.'];
     if (!W || ora !== W.c.id + '/' + W.m) return null;
     const m = W.manca, di = W.c.nome ? ' «' + W.c.nome + '»' : '', fine = W.c.fascia, v = tempo.video;
-    const titolo = m === 0 ? 'Tempo finito' + (di && ' per' + di) : W.inExtra ? 'Il Time Extra' + (di && ' di' + di) + ' finisce tra ' + tanti(m) : W.perLimite || !fine ? (m === 1 ? 'Ti resta 1 minuto per ' : 'Ti restano ' + m + ' minuti per ') + (di.trim() || 'oggi') : 'La fascia' + (di && ' di' + di) + ' finisce tra ' + tanti(m) + ', alle ' + (fine[1] === 1440 ? '24:00' : hh(fine[1]));
+    const titolo = m === 0 ? 'Tempo finito' + (di && ' per' + di) : W.inExtra && (W.perLimite || !fine) ? 'Il ' + nomeEx(W.c.ex.tipo) + (di && ' di' + di) + ' finisce tra ' + tanti(m) : W.perLimite || !fine ? (m === 1 ? 'Ti resta 1 minuto per ' : 'Ti restano ' + m + ' minuti per ') + (di.trim() || 'oggi') : 'La fascia' + (di && ' di' + di) + ' finisce tra ' + tanti(m) + ', alle ' + (fine[1] === 1440 ? '24:00' : hh(fine[1]));
     if (nelVideo) return [titolo, !v || v.finito ? '' : m === 0 ? (di ? 'Finisci pure questo video.' : 'Finisci pure questo video, poi la Sala si ferma.') : v.minuti == null ? '' : v.minuti <= m ? 'Questo video lo finisci in tempo.' : sala.imp.finisci_video !== false ? 'Questo video dura di più, ma lo puoi finire.' : 'Questo video non lo finisci: mancano ' + tanti(v.minuti) + '.'];
-    const n = sala.home.filter((x) => x.durata && Math.ceil((x.durata - (x.vista?.punto || 0)) / 60) <= m && (!di || tempo.k.diVideo(x.canale, x.id).id === W.c.id)).length;
+    const n = sala.home.filter((x) => x.durata && Math.ceil((x.durata - (x.vista?.punto || 0)) / 60) <= m && (!di || tempo.di(x).id === W.c.id)).length;
     return [titolo, n ? 'In Home ' + (n === 1 ? 'c’è 1 video che finisci in tempo.' : 'ci sono ' + n + ' video che finisci in tempo.') : di ? 'Nessuno dei suoi video finisce in tempo.' : 'In Home nessun video finisce in tempo.'];
   });
 </script>

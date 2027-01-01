@@ -58,7 +58,7 @@
     if (limiti && storto >= 0) { errore = maiuscola(GIORNI[storto]) + ' ha fasce che si sovrappongono. Correggile per continuare.'; return; }
     if (!limiti && !limitata(generale)) return avanti();
     provo = true;
-    try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false })) }) }]); if (!limiti) settimana = null; avanti(); }
+    try { await tempo.salva([{ id: generale.id, nome: generale.nome, colore: generale.colore, versione: generale.versione, dati: daSalvare({ ...generale, giorni: limiti ? settimana : generale.giorni.map((g) => ({ ...g, pausa: false, tutto: true, conLimite: false, conExtra: false, conPerm: false })) }) }]); if (!limiti) settimana = null; avanti(); }
     catch (x) { errore = tipoDi(x) === 'rete' ? 'Supabase non risponde. Riprova tra poco.' : 'Non sono riuscita a salvare gli orari. Riprova.'; if (tipoDi(x) === 'cambiata') tempo.sincronizza().catch(() => {}); }
     provo = false;
   }

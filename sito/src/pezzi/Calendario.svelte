@@ -14,7 +14,7 @@
     const e = eccezioneIl(r, iso), v = e || r.giorni[i], ieri = piuGiorni(iso, -1), j = settimana(ieri), vi = r.giorni[j].attivo ? eccezioneIl(r, ieri) || r.giorni[j] : null;
     // Oggi conta quello che vale davvero: ciò che si è allargato parte da domani.
     const c = qui && bozza?.id !== r.id ? tempo.k.oggiDi(r) : null, ff = c ? c.fasce : aperte(v), tetto = c ? c.tetto : limiteDi(v), ecc = e ? (e.feste ? festa(e, iso)[1] : nomeE(e)) : '';
-    const orari = !ff.length ? ['niente video'] : ff.some((f) => f[1] - f[0] >= 1440) ? ['sempre'] : ff.map(corta), limite = !ff.length ? '' : tetto === Infinity ? 'senza limite' : ore(tetto);
+    const orari = !ff.length ? ['niente video'] : ff.some((f) => f[1] - f[0] >= 1440) ? [r.temi ? 'senza orari' : 'sempre'] : ff.map(corta), limite = !ff.length ? '' : tetto === Infinity ? 'senza limite' : ore(tetto);
     return { qui, niente: !ff.length, pezzi: unisci([...taglia(ff), ...(vi && !c ? oltre(aperte(vi)) : [])]), orari, limite, ecc, testo: orari.join(', ') + (limite ? ', ' + limite : '') + (ecc ? ', ' + ecc : '') };
   }
   // Un'eccezione lunga più giorni è una striscia sola.
@@ -29,7 +29,7 @@
     <div class="griglia7 testa" aria-hidden="true"><span></span>{#each date as iso, i (iso)}<span class={{ oggi: iso === oggi }}>{corto(i)} {Number(iso.slice(8))}{#if iso === oggi}<small>Oggi, {hh(tempo.adesso)}</small>{/if}</span>{/each}</div>
     {#each righe as { r, celle, ecc } (r.id)}
       <button class="griglia7 regola" aria-label="Apri «{nome(r)}». {r.attiva ? celle.map((c, i) => maiuscola(GIORNI[i]) + ' ' + c.testo).join('; ') : 'In pausa'}" onclick={() => apri(r.id)}>
-        <span class="chi"><i style:background={colore(r)}></i><span>{nome(r)}{#if bozza?.id === r.id}<small>Da salvare</small>{/if}</span></span>
+        <span class="chi"><i style:background={colore(r)}></i><span>{nome(r)}{#if r.temi}<small>Tema, si aggiunge</small>{/if}{#if bozza?.id === r.id}<small>Da salvare</small>{/if}</span></span>
         {#if !r.attiva}<span class="ferma righini"><b>In pausa</b></span>{/if}
         {#each celle as c, i (i)}<span class={['cella', { oggi: c.qui }]}>
           {#if c.vuota}<span class="tenue">non vale</span>
@@ -81,7 +81,7 @@
   .fondo b { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
   .ora { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--testo); box-shadow: 0 0 0 1px #fff; }
   .cella strong { display: block; padding-top: 5px; font-weight: 600; }
-  .cella strong span { white-space: nowrap; }
+  .cella strong span { text-wrap: balance; }
   .tenue { display: block; color: var(--tenue); }
   .ecc { grid-row: 2; min-width: 0; margin: 0 5px 9px; border-radius: 6px; background: var(--avviso); padding: 2px 8px; font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .fine { border-top: 1px solid var(--riga); padding-top: 8px; }

@@ -4,7 +4,7 @@
   import { sala } from '../lib/sala.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
-  import { motivo, rigaTempo } from '../lib/conti.js';
+  import { motivo, nomeEx, rigaTempo } from '../lib/conti.js';
   import { colore } from '../lib/orari.js';
   import { minuto } from '../lib/testi.js';
   import { sfuma } from '../lib/moto.js';
@@ -14,8 +14,8 @@
   let k = $derived(tempo.k), g = $derived(k.generale), adesso = $derived(k.adesso);
   // Un video che si può ancora guardare, grande o piccolo, viene prima: la schermata aspetta che finisca.
   let su = $derived(g.chiusa && !!tempo.giorno && tempo.sfoglia !== tempo.fine && !['regole', 'interessi', 'guida', 'analisi', 'impostazioni'].includes(rotta.pagina) && !(tempo.video ? tempo.video.libero : rotta.pagina === 'video') && (g.fasce.length > 0 || !k.altreAperte));
-  let perche = $derived(g.ex.usati > 0 && !g.ex.attivo ? 'Il Time Extra' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finito' : g.giorno.pausa && !g.nome ? 'Oggi è giorno di pausa' : g.fuori && g.fasce.some((f) => f[1] <= adesso) ? 'La fascia' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finita' : motivo(g));
-  let u = $derived(su ? sala.riprendi[0] : null), altre = $derived(su ? k.righe.filter((x) => !x.r.generale && x.c).map(({ r, c }) => ({ r, t: rigaTempo(c, adesso, c.chiusa ? k.riapreRegola(r, c) : null) })) : []);
+  let perche = $derived(g.ex.usati > 0 && !g.ex.attivo ? 'Il ' + nomeEx(g.ex.tipo) + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finito' : g.giorno.pausa && !g.nome ? 'Oggi è giorno di pausa' : g.fuori && g.fasce.some((f) => f[1] <= adesso) ? 'La fascia' + (g.nome ? ' di «' + g.nome + '»' : '') + ' è finita' : motivo(g));
+  let u = $derived(su ? sala.riprendi[0] : null), altre = $derived(su ? k.righe.filter((x) => !x.r.generale && !x.r.temi && x.c).map(({ r, c }) => ({ r, t: rigaTempo(c, adesso, c.chiusa ? k.riapreRegola(r, c) : null) })) : []);
   const via = () => { tempo.sfoglia = tempo.fine; if (rotta.pagina === 'video') vai('home'); };
   const aperti = () => { stato.q = ''; stato.filtro = 'aperti'; tempo.sfoglia = tempo.fine; vai('home'); };
   // Un Time Extra finito si chiude da solo; se Supabase non risponde ci si riprova al prossimo aggiornamento.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { intera, FESTIVI, feste, eccezioneIl, pezzi, regolePer, settimana, piuGiorni, fasceTxt, limiteTxt, giorniTxt, conArt } from '../src/lib/orari.js';
+import { intera, temaDi, FESTIVI, feste, eccezioneIl, pezzi, regolePer, settimana, piuGiorni, fasceTxt, limiteTxt, giorniTxt, conArt } from '../src/lib/orari.js';
 import { conti, tempo, avvisoDi, momenti, extraFinito } from '../src/lib/conti.js';
 import { controllo, doppie, insieme, sovrapposte } from '../src/lib/compatibili.js';
 
@@ -66,15 +66,15 @@ test('eccezioni e feste', () => {
   assert.ok(feste(2027).some((f) => f[0] === '2027-03-28' && f[1] === 'Pasqua'));
 });
 test('Time Extra a minuti: tante volte, con attesa', () => {
-  const r = regola('gen', [], sette(g(sera, 60, { conExtra: true, exMin: 15, exVolte: 2, exAttesa: 60 }))), k = (e, h = ora(22, 10)) => a(h, [r], { extra: { gen: { usati: 0, visti: [], secondi: 0, inCorso: false, finitoA: null, ...e } } }).generale;
+  const r = regola('gen', [], sette(g([[1260, 1439]], 60, { conExtra: true, exMin: 15, exVolte: 2, exAttesa: 60 }))), k = (e, h = ora(22, 10)) => a(h, [r], { usati: { gen: 3600 }, extra: { gen: { extra: { usati: 0, visti: [], secondi: 0, inCorso: false, finitoA: null, ...e } } } }).generale;
   assert.equal(k({}).ex.pronto, true); assert.equal(k({}).chiusa, true);
   const su = k({ usati: 1, inCorso: true, secondi: 300 }); assert.equal(su.ex.resta, 10); assert.equal(su.vede('x'), true); assert.equal(su.puoi, 10);
   assert.equal(k({ usati: 1, inCorso: true, secondi: 900 }).vede('x'), false);
   assert.equal(k({ usati: 1, finitoA: ora(22, 5) }).ex.pronto, false); assert.equal(k({ usati: 1, finitoA: ora(22, 5) }, ora(23, 5)).ex.pronto, true); assert.equal(k({ usati: 2, finitoA: ora(22, 5) }, ora(23, 50)).ex.pronto, false);
   assert.equal(a(ora(21, 10), [r]).generale.ex.pronto, false);   // prima della fine non c'è
 });
-test('Time Extra a video: quelli già iniziati si riaprono', () => {
-  const r = regola('gen', [], sette(g(sera, 60, { conExtra: true, exTipo: 'video', exVideo: 1, exTetto: 20 }))), k = a(ora(22, 10), [r], { extra: { gen: { usati: 1, visti: ['uno'], secondi: 60, inCorso: true, finitoA: null } } }).generale;
+test('permesso a video: quelli già iniziati si riaprono', () => {
+  const r = regola('gen', [], sette(g(sera, 60, { conPerm: true, peTipo: 'video', peVideo: 1, peTetto: 20 }))), k = a(ora(22, 10), [r], { extra: { gen: { permesso: { usati: 1, visti: ['uno'], secondi: 60, inCorso: true, finitoA: null } } } }).generale;
   assert.equal(k.vede('uno'), true); assert.equal(k.vede('due'), false); assert.deepEqual(tempo(k, ora(22, 10)).pezzi.map((p) => p.grande), ['1 di 1', '19 min']);
 });
 test('avvisi: a 15 minuti, poi ogni 5, poi alla fine', () => {
@@ -114,8 +114,46 @@ test('un Time Extra finito si chiude da solo', () => {
   assert.equal(extraFinito({ ...e, secondi: 899, video: ['a'] }, M, visto), false); assert.equal(extraFinito({ ...e, secondi: 900 }, M, visto), true); assert.equal(extraFinito({ ...e, secondi: 900, fine: 'x' }, M, visto), false);
   assert.equal(extraFinito({ ...e, video: ['b'] }, V, visto), false); assert.equal(extraFinito({ ...e, video: ['a'] }, V, visto, 'a'), false); assert.equal(extraFinito({ ...e, video: ['a'] }, V, visto), true); assert.equal(extraFinito(e, null, visto), false);
 });
-test('da nessun limite a un limite con Time Extra: vale tutto subito', () => {
-  const libera = regola('gen', [], sette({})), nuova = regola('gen', [], sette(g(sera, 60, { conExtra: true, exTipo: 'minuti', exMin: 15, exVolte: 3, exAttesa: 60 }))), k = conti({ ora: [nuova], prima: [libera], oggi: OGGI, adesso: ora(22, 5) });
+test('da nessun limite a un limite con permesso: vale tutto subito', () => {
+  const libera = regola('gen', [], sette({})), nuova = regola('gen', [], sette(g(sera, 60, { conPerm: true, peMin: 15, peVolte: 3, peAttesa: 60 }))), k = conti({ ora: [nuova], prima: [libera], oggi: OGGI, adesso: ora(22, 5) });
   assert.equal(k.generale.ex.pronto, true); assert.equal(k.daDomani(nuova), false);
   const prima = regola('gen', [], sette(g(sera, 60))), k2 = conti({ ora: [nuova], prima: [prima], oggi: OGGI, adesso: ora(22, 5) }); assert.equal(k2.generale.ex.pronto, false); assert.equal(k2.daDomani(nuova), true);
+});
+
+// ─── Time Extra e permesso ───
+const NIENTE = { usati: 0, visti: [], secondi: 0, inCorso: false, finitoA: null };
+test('Time Extra e permesso non si scambiano', () => {
+  const r = regola('gen', [], sette(g(sera, 30, { conExtra: true, conPerm: true, peVolte: 1 }))), k = (h, u, extra = {}) => a(h, [r], { usati: { gen: u * 60 }, extra: { gen: extra } }).generale;
+  assert.equal(k(ora(18), 0).ex.tipo, 'permesso'); assert.equal(k(ora(18), 0).ex.pronto, true); assert.equal(k(ora(18), 30).ex.pronto, true);   // fuori orario, anche a limite finito
+  assert.equal(k(ora(21, 30), 30).ex.tipo, 'extra'); assert.equal(k(ora(21, 30), 30).ex.pronto, true); assert.equal(k(ora(21, 30), 10).ex.tipo, null);
+  assert.equal(k(ora(18), 30, { extra: { ...NIENTE, usati: 3 } }).ex.pronto, true); assert.equal(k(ora(21, 30), 30, { permesso: { ...NIENTE, usati: 1 } }).ex.pronto, true); assert.equal(k(ora(18), 0, { permesso: { ...NIENTE, usati: 1 } }).ex.pronto, false);
+  const su = k(ora(21, 55), 30, { extra: { ...NIENTE, usati: 1, inCorso: true } }); assert.equal(su.puoi, 5);   // il Time Extra finisce con la fascia
+  assert.equal(k(ora(22, 1), 30, { extra: { ...NIENTE, usati: 1, inCorso: true } }).vede('x'), false);
+  const solo = (d) => a(ora(18), [regola('gen', [], sette(g(sera, 30, d)))]).generale.ex.conf; assert.equal(solo({ conExtra: true }), null); assert.equal(solo({ conPerm: true, pausa: true }), null);
+});
+test('le regole di prima: il Time Extra va dove ha senso', () => {
+  const con = regola('gen', [], sette(g(sera, 60, { conExtra: true, exMin: 20 }))).giorni[0], senza = regola('gen', [], sette(g(sera, null, { conExtra: true, exMin: 20, exVolte: 2 }))).giorni[0];
+  assert.deepEqual([con.conExtra, con.conPerm], [true, false]); assert.deepEqual([senza.conExtra, senza.conPerm, senza.peMin, senza.peVolte], [false, true, 20, 2]);
+});
+// ─── Regole per tema ───
+const tema = (id, temi, giorni, d = {}) => intera({ id, generale: false, nome: id, colore: 2 }, { temi, giorni, ...d });
+test('un tema incerto non conta', () => { assert.equal(temaDi({ temi: { calcio: 62, basket: 38 } }), 'calcio'); assert.equal(temaDi({ temi: { calcio: 29, basket: 21 } }), null); assert.equal(temaDi({}), null); });
+test('canale e tema: devono permetterlo tutte e due', () => {
+  const calcio = tema('calcio', ['calcio'], sette(g(null, 30))), svago = regola('svago', ['A'], sette(g([[1080, 1200]], 60))), l = [calcio, svago, gen], k = (h, usati = {}) => a(h, l, { usati });
+  assert.deepEqual(k(ora(18, 10)).diCanale('A', 'calcio').map((c) => c.id), ['svago', 'calcio']); assert.deepEqual(k(ora(18, 10)).diCanale('B', 'calcio').map((c) => c.id), ['gen', 'calcio']); assert.deepEqual(k(ora(18, 10)).diCanale('A').map((c) => c.id), ['svago']);
+  assert.equal(k(ora(18, 10)).diVideo('A', 'x', 'calcio').puoi, 30); assert.equal(k(ora(18, 10), { svago: 3000 }).diVideo('A', 'x', 'calcio').puoi, 10);
+  const finito = k(ora(18, 10), { calcio: 1800 }), c = finito.diVideo('A', 'x', 'calcio'); assert.equal(c.id, 'calcio'); assert.equal(c.vede('x'), false); assert.equal(finito.diVideo('A', 'x').vede('x'), true);
+  assert.equal(finito.riapre(c).riapre, 'Riapre domani alle 18:00');   // domani a mezzanotte il tema riapre, ma il canale solo alle 18
+  assert.equal(k(ora(16)).riapre(k(ora(16)).diVideo('A', 'x', 'calcio')).riapre, 'Riapre alle 18:00');
+  assert.equal(finito.altreAperte, true); assert.equal(a(ora(16), [calcio, gen]).altreAperte, false);   // da sola una regola per tema non apre niente
+  assert.equal(a(ora(16), [calcio, gen]).nome(gen), 'Tutti i canali');
+});
+test('una regola per tema nuova vale subito, in pausa da domani', () => {
+  const nuova = tema('calcio', ['calcio'], sette(g(null, 30))), spenta = { ...nuova, attiva: false }, k = (o, p) => conti({ ora: [o, gen], prima: [p, gen], oggi: OGGI, adesso: ora(21, 10), usati: { calcio: 1800 } });
+  assert.equal(k(nuova, spenta).diVideo('B', 'x', 'calcio').vede('x'), false); assert.equal(k(nuova, spenta).daDomani(nuova), false);
+  assert.equal(k(spenta, nuova).diVideo('B', 'x', 'calcio').vede('x'), false); assert.equal(k(spenta, nuova).daDomani(spenta), true);
+});
+test('una regola per tema non si scontra con niente', () => {
+  const calcio = tema('calcio', ['calcio'], sette(g(null, 30))), l = [tema('sport', ['calcio', 'tennis'], sette(g(null, 60))), regola('svago', ['A'], sette(g(null, 60))), gen], no = (r) => controllo(r, l, OGGI, nR, nC)?.txt;
+  assert.equal(no(calcio), undefined); assert.equal(no({ ...calcio, temi: [] }), 'Scegli almeno un tema.'); assert.match(no(tema('calcio', ['calcio'], sette(g(null, null)))), /non cambia niente/);
 });

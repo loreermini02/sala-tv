@@ -15,7 +15,8 @@
   import SchedaRegola from '../pezzi/SchedaRegola.svelte';
   analisi.apri();
   let salvo = $state(false), regole = $derived(tempo.scelte.ora), b = $derived(banco.bozza);
-  const nome = (r) => r.generale ? (tempo.k.piu || b?.nuova ? 'Tutti gli altri canali' : 'Tutti i canali') : r.nome || 'Nuova regola';
+  const mostra = (l) => l.some((r) => !r.generale && !r.temi);
+  const nome = (r) => r.generale ? (mostra(regole) || b?.nuova && !b.r.temi ? 'Tutti gli altri canali' : 'Tutti i canali') : r.nome || 'Nuova regola';
   let mostrate = $derived([...(b?.nuova && !regole.some((r) => r.id === b.r.id) ? [b.r] : []), ...regole.map((r) => b?.r.id === r.id ? b.r : r)]);
   let no = $derived(b && controllo(b.r, regole, tempo.giorno, nome, (id) => sala.nomeCanale(id)));
   const avvisa = () => { banco = { aperta: b.r.id, bozza: { ...b, avvisa: true } }; };
@@ -25,7 +26,7 @@
   function nuova() {
     if (b) return avvisa();
     const libero = COLORI.findIndex((_, k) => !regole.some((x) => !x.generale && x.colore === k)), generale = regole.at(-1);
-    const r = { id: crypto.randomUUID(), generale: false, nome: '', colore: libero < 0 ? regole.length % COLORI.length : libero, versione: null, attiva: true, canali: [], giorni: generale.giorni.map((g) => ({ ...g, fasce: g.fasce.map((f) => [...f]) })), eccezioni: [] };
+    const r = { id: crypto.randomUUID(), generale: false, nome: '', colore: libero < 0 ? regole.length % COLORI.length : libero, versione: null, attiva: true, canali: [], temi: null, giorni: generale.giorni.map((g) => ({ ...g, fasce: g.fasce.map((f) => [...f]) })), eccezioni: [] };
     banco = { aperta: r.id, bozza: { nuova: true, r } };
     vedi(r.id);
   }

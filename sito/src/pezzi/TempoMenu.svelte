@@ -6,8 +6,8 @@
   const MAX = 4, PESO = (x) => x.t.aperta ? 0 : x.t.corta ? 2 : 1;
   let k = $derived(tempo.k), g = $derived(k.generale), poi = $derived(g.fuori ? g.fasce.find((f) => f[0] > k.adesso) : null), t = $derived(tempoDi(g, k.adesso, poi ? poi[0] : null));
   let tutte = $derived(k.righe.length > 1 ? k.righe.map(({ r, c }) => ({ r, t: rigaTempo(c, k.adesso, c?.chiusa ? k.riapreRegola(r, c) : null) })) : []);
-  // Se sono tante restano le più utili: prima le aperte, poi quelle che riaprono, poi quelle in pausa. L'ordine è quello del calendario.
-  let tieni = $derived(new Set([...tutte].sort((a, b) => PESO(a) - PESO(b)).slice(0, MAX))), altre = $derived(tutte.length - tieni.size);
+  // Se sono tante restano le più utili: quella di base sempre, poi prima le aperte, poi quelle che riaprono, poi quelle in pausa. L'ordine è quello del calendario.
+  let tieni = $derived(new Set([...tutte].sort((a, b) => b.r.generale - a.r.generale || PESO(a) - PESO(b)).slice(0, MAX))), altre = $derived(tutte.length - tieni.size);
 </script>
 {#if tutte.length}
   <div class="tempo righe" role="group" aria-label="Tempo rimasto"><div class="tenue">Tempo rimasto</div>

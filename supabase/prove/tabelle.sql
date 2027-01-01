@@ -18,7 +18,7 @@ select pg_temp.ok('RLS accesa ovunque', (select bool_and(relrowsecurity) from pg
 set role anon;
 select pg_temp.rifiuta('senza accesso non si legge', 'select * from public.video');
 select pg_temp.rifiuta('senza accesso non si prende la Sala', 'select public.prendi_sala()');
-select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 9);
+select pg_temp.ok('senza accesso si sa solo la versione delle tabelle', versione_sala() = 10);
 set role authenticated; set sala.chi = '00000000-0000-0000-0000-000000000001';
 select pg_temp.ok('il primo la prende', prendi_sala());
 insert into canali (id, nome, seguito) values ('UCaaaaaaaaaaaaaaaaaaaaaa', 'Canale di prova', true);
@@ -88,6 +88,12 @@ select pg_temp.ok('i secondi vanno all''extra', (select secondi = 45 and video =
 select chiudi_extra(b) from r; select usa_extra(b, 2) from r; select segna('aaaaaaaaaaa', '{}', array[b], 7, 112, '00000000-0000-0000-0000-00000000000e') from r;
 select pg_temp.ok('il secondo extra riparte da zero', (select array_agg(secondi order by inizio) = '{45,7}' from extra));
 select chiudi_extra(b) from r; select pg_temp.rifiuta('finiti gli extra di oggi', $$select public.usa_extra(b, 2) from r$$);
+select usa_extra(b, 1, 'permesso') from r; select segna('aaaaaaaaaaa', '{}', array[b], 3, 115, '00000000-0000-0000-0000-00000000000e') from r;
+select pg_temp.ok('il permesso ha le sue volte e i suoi secondi', (select secondi = 3 and fine is null from extra where tipo = 'permesso') and (select array_agg(secondi order by inizio) = '{45,7}' from extra where tipo = 'extra'));
+select usa_extra(b, 3) from r;
+select pg_temp.ok('con un permesso aperto un Time Extra lo chiude', (select fine is not null from extra where tipo = 'permesso') and (select count(*) = 1 from extra where fine is null));
+select pg_temp.rifiuta('finiti i permessi, restano finiti', $$select public.usa_extra(b, 1, 'permesso') from r$$); select pg_temp.rifiuta('un tipo inventato', $$select public.usa_extra(b, 9, 'boh') from r$$);
+select chiudi_extra(b) from r;
 select segna('aaaaaaaaaaa', '{00000000-0000-0000-0000-0000000000aa}', '{}', 9, 120, '00000000-0000-0000-0000-0000000000ff', oggi_sala() - 1);
 select pg_temp.ok('i secondi in ritardo vanno al loro giorno, senza rubare il posto', (select secondi = 9 from minuti where giorno = oggi_sala() - 1) and (select dispositivo = '00000000-0000-0000-0000-00000000000e' from in_onda));
 select segna('aaaaaaaaaaa', array['00000000-0000-0000-0000-0000000000aa', '00000000-0000-0000-0000-0000000000cc']::uuid[], '{}', 3, 120, '00000000-0000-0000-0000-00000000000e');

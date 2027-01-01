@@ -27,7 +27,7 @@
   let filtri = $derived(sala.accesi.map((i) => ({ id: i.tema, nome: sala.temaDi.get(i.tema)?.nome, n: sala.home.filter((v) => v.temi?.[i.tema] >= 30).length })).filter((f) => f.n).sort((a, b) => b.n - a.n));
   // Quando una regola è fuori tempo, i canali delle altre possono essere ancora aperti. E con il tempo contato, cosa si riesce a finire.
   let k = $derived(tempo.k), aperti = $derived(k.piu || k.generale.chiusa ? sala.daiCanali.filter((v) => tempo.aperto(v)) : sala.daiCanali);
-  let contato = $derived(k.righe.some(({ c }) => c && !c.chiusa && c.puoi > 0 && c.puoi < Infinity)), inTempo = $derived(contato ? aperti.filter((v) => v.durata && Math.ceil((v.durata - (v.vista?.punto || 0)) / 60) <= k.diVideo(v.canale, v.id).puoi) : []);
+  let contato = $derived(k.righe.some(({ c }) => c && !c.chiusa && c.puoi > 0 && c.puoi < Infinity)), inTempo = $derived(contato ? aperti.filter((v) => v.durata && Math.ceil((v.durata - (v.vista?.punto || 0)) / 60) <= tempo.di(v).puoi) : []);
   let tempi = $derived([...(aperti.length && aperti.length < sala.home.length ? [{ id: 'aperti', nome: 'Guardabili ora', lista: aperti }] : []), ...(contato ? [{ id: 'tempo', nome: 'Finisci in tempo', lista: inTempo }] : [])]);
   let sipario = $derived(k.generale.chiusa && !k.altreAperte);
   let filtro = $derived(tempi.some((f) => f.id === stato.filtro) || filtri.some((f) => f.id === stato.filtro) ? stato.filtro : 'tutti');

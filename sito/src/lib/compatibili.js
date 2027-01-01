@@ -34,8 +34,8 @@ export function sovrapposte(a, b, oggi) {
   for (const iso of date) { const f = incrocio(vera(a, iso), vera(b, iso))[0]; if (f) return { giorni: [settimana(iso)], f, iso }; }
   return null;
 }
-// Le altre regole con gli stessi canali alla stessa ora.
-export const urti = (r, regole, oggi) => r.generale || !r.attiva ? [] : regole.filter((o) => o.id !== r.id && !o.generale && o.attiva)
+// Le altre regole con gli stessi canali alla stessa ora. Quelle per tema non si scontrano mai: si aggiungono.
+export const urti = (r, regole, oggi) => r.generale || r.temi || !r.attiva ? [] : regole.filter((o) => o.id !== r.id && !o.generale && !o.temi && o.attiva)
   .map((o) => { const canali = r.canali.filter((n) => o.canali.includes(n)); return { o, canali, ...(canali.length && sovrapposte(r, o, oggi)) }; }).filter((x) => x.f);
 
 const nuova = (regole, r, e) => !(regole.find((x) => x.id === r.id)?.eccezioni || []).some((x) => x.id === e.id);
@@ -56,7 +56,9 @@ export function controllo(r, regole, oggi, nomeR, nomeC) {
   const quando = (x) => (x.iso ? GIORNI[settimana(x.iso)] + ' ' + dataTxt(x.iso, oggi) : x.giorni.length > 1 ? giorniTxt(x.giorni) + ', per esempio ' + GIORNI[x.giorni[0]] : GIORNI[x.giorni[0]]) + ' ' + fasciaTxt(x.f);
   if (!r.generale && !r.nome.trim()) return { txt: 'Dai un nome alla regola.' };
   if (!r.generale && regole.some((x) => x.id !== r.id && !x.generale && x.nome.trim().toLowerCase() === r.nome.trim().toLowerCase())) return { txt: 'Hai già una regola con questo nome.' };
-  if (!r.generale && !r.canali.length) return { txt: 'Scegli almeno un canale.' };
+  if (r.temi && !r.temi.length) return { txt: 'Scegli almeno un tema.' };
+  if (!r.generale && !r.temi && !r.canali.length) return { txt: 'Scegli almeno un canale.' };
+  if (r.temi && ![...giorniR(r).map((i) => r.giorni[i]), ...r.eccezioni].some((g) => g.pausa || !g.tutto || g.conLimite)) return { txt: 'Così non cambia niente: metti un limite di tempo, delle fasce orarie o un giorno di pausa.' };
   if (!giorniR(r).length) return { txt: 'Scegli almeno un giorno.' };
   if (male >= 0) return { txt: maiuscola(GIORNI[male]) + ': ' + doppie(r.giorni[male]) + '.' };
   for (const e of r.eccezioni) {

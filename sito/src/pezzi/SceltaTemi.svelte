@@ -4,9 +4,9 @@
   import { elenco } from '../lib/testi.js';
   import Icona from './Icona.svelte';
   import Tendina from './Tendina.svelte';
-  let { scelti, cambia } = $props();
+  let { scelti, cambia, vuoto = 'Scegli i temi', fisso = false } = $props();   // fisso: il pulsante non ripete i temi scelti
   let gruppi = $derived(Object.entries(Object.groupBy(sala.temi, (t) => t.gruppo))), nomi = $derived(sala.temi.filter((t) => scelti.includes(t.id)).map((t) => t.nome));
-  let detto = $derived(!nomi.length ? 'Scegli i temi' : nomi.length > 2 ? nomi.length + ' temi' : elenco(nomi));
+  let detto = $derived(fisso || !nomi.length ? vuoto : nomi.length > 2 ? nomi.length + ' temi' : elenco(nomi));
 </script>
 <Tendina voce="Temi: {detto}" nome="Temi" largo={290} alto={360}>{#snippet testo()}<span class="detto">{detto}</span>{/snippet}
   {#each gruppi as [nome, temi] (nome)}<div role="group" aria-label={nome}><div class="etichetta">{nome}</div>

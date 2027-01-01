@@ -13,7 +13,7 @@ import { piuGiorni } from './orari.js';
 import { cittaDi, fusoQui, stessaOra } from './fusi.js';
 import { piano, maiuscola, minuscola } from './testi.js';
 
-export const VERSIONE = 9;   // le tabelle che questa pagina si aspetta
+export const VERSIONE = 10;   // le tabelle che questa pagina si aspetta
 const COLONNE = 'id,canale,titolo,durata,pubblicato,lingua,formato,stato,origine,entrato,archivio,temi,di:canali(nome,logo)';
 const FOTO = ['imp', 'temi', 'interessi', 'canali', 'filtri', 'orario', 'video', 'visioni', 'playlist', 'consigli', 'storico', 'rifiuti', 'oggi'];
 const giorni = (t) => (Date.now() - new Date(t)) / 864e5;

@@ -1,6 +1,6 @@
 // L'orologio della Sala, le regole d'uso e quanto si è guardato oggi.
 // L'ora è quella di Supabase: spostare l'orologio del computer non apre niente.
-import { intera, unisci } from './orari.js';
+import { intera, temaDi, unisci } from './orari.js';
 import { conti, extraFinito } from './conti.js';
 import { fai } from './rete.js';
 
@@ -27,10 +27,10 @@ class Tempo {
     const di = (quale) => this.righe.map((r) => { const passato = r.domani && r.domani_dal <= this.giorno; return intera(r, quale === 'ora' ? r.domani || r.oggi : passato ? r.domani : r.oggi); }).filter((r) => !r.eliminata);
     return { ora: di('ora'), prima: di('prima') };
   });
-  // Per ogni regola, l'ultimo Time Extra di oggi.
+  // Per ogni regola, l'ultimo Time Extra e l'ultimo permesso di oggi.
   extraDi = $derived.by(() => {
     const r = {};
-    for (const e of this.extra) r[e.regola] = { usati: (r[e.regola]?.usati || 0) + 1, visti: e.video, secondi: e.secondi, inCorso: !e.fine, finitoA: e.fine ? orologio(+new Date(e.fine), this.fuso)[1] : null };
+    for (const e of this.extra) (r[e.regola] ??= {})[e.tipo || 'extra'] = { usati: (r[e.regola][e.tipo || 'extra']?.usati || 0) + 1, visti: e.video, secondi: e.secondi, inCorso: !e.fine, finitoA: e.fine ? orologio(+new Date(e.fine), this.fuso)[1] : null };
     return r;
   });
   k = $derived(conti({ ...this.scelte, oggi: this.giorno || '2026-01-01', adesso: this.adesso, usati: this.usati, extra: this.extraDi }));
@@ -71,9 +71,9 @@ class Tempo {
 
   // Un secondo guardato: va al Time Extra se è quello che tiene aperto il video, altrimenti al limite della sua regola.
   // Si dice in giro solo quando cambia un minuto: così la pagina non si ridisegna a ogni secondo.
-  guarda(canale, video) {
+  guarda({ canale, id: video, temi }) {
     const paga = { regole: [], extra: [] };
-    for (const c of this.k.diCanale(canale)) if (c.id) (c.ex.attivo && c.vede(video) ? paga.extra : paga.regole).push(c.id);
+    for (const c of this.k.diCanale(canale, temaDi({ temi }))) if (c.id) (c.ex.attivo && c.vede(video) ? paga.extra : paga.regole).push(c.id);
     const nuovi = {};
     for (const id of paga.regole) { const s = this.#sec[id] = (this.#sec[id] || 0) + 1; if (s % 60 === 0) nuovi[id] = s; }
     if (Object.keys(nuovi).length) this.usati = { ...this.usati, ...nuovi };
@@ -83,20 +83,23 @@ class Tempo {
   }
   async usaExtra(c) {
     if (!c.ex.pronto) return;
-    await fai('usa_extra', { p_regola: c.id, p_volte: c.ex.conf.volte });
+    await fai('usa_extra', { p_regola: c.id, p_volte: c.ex.conf.volte, p_tipo: c.ex.tipo });
     await this.sincronizza(); this.sfoglia = '';
   }
-  extraFiniti(visto) { return this.extra.filter((e) => extraFinito(e, this.k.righe.find((x) => x.r.id === e.regola)?.c?.ex.conf, visto, this.suona?.video)).map((e) => e.regola); }
+  // Un permesso finisce anche quando la fascia si apre, un Time Extra quando si chiude.
+  extraFiniti(visto) { return this.extra.filter((e) => { const x = this.k.righe.find((y) => y.r.id === e.regola)?.c?.ex; return !e.fine && !!x && (x.tipo !== (e.tipo || 'extra') || extraFinito(e, x.conf, visto, this.suona?.video)); }).map((e) => e.regola); }
   async chiudiExtra(id) {
     this.extra = this.extra.map((e) => e.regola === id && !e.fine ? { ...e, fine: new Date(this.ms()).toISOString() } : e);
     await fai('chiudi_extra', { p_regola: id });
   }
 
-  aperto(v) { return this.k.diVideo(v.canale, v.id).vede(v.id); }
+  di(v) { return this.k.diVideo(v.canale, v.id, temaDi(v)); }   // il conto di un video: la regola del canale e quelle del suo tema
+  regola(id) { return this.scelte.ora.find((r) => r.id === id) || this.scelte.prima.find((r) => r.id === id); }
+  aperto(v) { return this.di(v).tutti.every((c) => c.vede(v.id)); }
   // "Dalle 21:00" sulle copertine ferme. Con una regola sola lo dice già tutta la Sala.
-  breve(v) { if (!this.k.piu) return ''; const c = this.k.diVideo(v.canale, v.id); return c.vede(v.id) ? '' : this.k.riapre(c).breve; }
+  breve(v) { if (!this.k.piu) return ''; const c = this.di(v); return c.vede(v.id) ? '' : this.k.riapre(c).breve; }
   // Cambia quando finisce un altro pezzo di tempo: allora la schermata di fine torna.
-  get fine() { const g = this.k.generale; return this.giorno + '/' + g.ex.usati + '/' + unisci(g.fasce).filter((f) => f[0] <= this.adesso).length; }
+  get fine() { const g = this.k.generale; return this.giorno + '/' + g.ex.tipo + g.ex.usati + '/' + unisci(g.fasce).filter((f) => f[0] <= this.adesso).length; }
 
   // Salva insieme tutte le regole che cambiano. O vanno tutte, o nessuna.
   async salva(cambiate, elimina = []) { await fai('salva_regole', { p_regole: cambiate, p_elimina: elimina }); await this.sincronizza(); }

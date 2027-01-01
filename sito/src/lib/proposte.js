@@ -1,18 +1,19 @@
 // Che cosa cambierebbe con una regola, e quali orari proporre a chi guarda così. Funzioni pure: niente rete, si provano da sole con "npm run prova".
 // Un video aperto: { canale, fa, giorno, minuto, dura }, come in "recenti" dell'analisi.
-import { GIORNI, aperte, extraDi, hh, incrocio, limiteDi, oltre, taglia, unisci } from './orari.js';
+import { GIORNI, aperte, extraDi, permessoDi, hh, incrocio, limiteDi, oltre, taglia, unisci } from './orari.js';
 import { conta } from './testi.js';
 
 // I video della regola, ognuno con "resta": se la regola lo lascerebbe partire. Si rifanno quei giorni uno per uno, con le stesse abitudini.
 export function lasciati(recenti, r, regole = []) {
   const fasce = r.giorni.map((g, i) => { const ieri = r.giorni[(i + 6) % 7]; return unisci([...taglia(aperte(g)), ...(ieri.attivo ? oltre(aperte(ieri)) : [])]); });
-  const presa = (v) => regole.some((o) => !o.generale && o.attiva && o.id !== r.id && o.canali.includes(v.canale) && o.giorni[v.giorno].attivo);
-  // Un video parte se quando comincia c'è ancora tempo. Quelli rimasti fuori possono entrare con i Time Extra di quel giorno.
+  const presa = (v) => regole.some((o) => !o.generale && !o.temi && o.attiva && o.id !== r.id && o.canali.includes(v.canale) && o.giorni[v.giorno].attivo);
+  // Un video parte se quando comincia c'è ancora tempo. A limite finito possono entrare con i Time Extra di quel giorno, fuori orario con i permessi.
   const giornata = (l) => {
-    const g = r.giorni[l[0].giorno], tetto = limiteDi(g), x = extraDi(g); let usati = 0, minuti = 0, video = 0;
+    const g = r.giorni[l[0].giorno], tetto = limiteDi(g), ancora = [extraDi(g), permessoDi(g)].map((x) => ({ x, minuti: 0, video: 0 })); let usati = 0;
     return [...l].sort((a, b) => a.minuto - b.minuto).map((v) => {
-      if (fasce[v.giorno].some((f) => v.minuto >= f[0] && v.minuto < f[1]) && usati < tetto) { usati += v.dura; return { ...v, resta: true }; }
-      if (x && video < x.video * x.volte && minuti < x.minuti * x.volte) { video++; minuti += v.dura; return { ...v, resta: true }; }
+      const dentro = fasce[v.giorno].some((f) => v.minuto >= f[0] && v.minuto < f[1]), a = ancora[dentro ? 0 : 1], x = a.x;
+      if (dentro && usati < tetto) { usati += v.dura; return { ...v, resta: true }; }
+      if (x && a.video < x.video * x.volte && a.minuti < x.minuti * x.volte) { a.video++; a.minuti += v.dura; return { ...v, resta: true }; }
       return { ...v, resta: false };
     });
   };

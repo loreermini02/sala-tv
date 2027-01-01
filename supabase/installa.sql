@@ -144,7 +144,7 @@ create table if not exists public.playlist_video (
 );
 
 -- ─── Regole d'uso ───
--- Una regola si salva tutta insieme: { canali, giorni: [7], eccezioni, attiva }.
+-- Una regola si salva tutta insieme: { canali, giorni: [7], eccezioni, attiva }. Una regola per tema ha anche { temi }.
 -- "oggi" è com'era stamattina, "domani" com'è adesso. Fino a mezzanotte vale la parte più stretta delle due:
 -- così stringere vale subito e allargare da domani. Una regola da togliere ha "eliminata" in "domani".
 create table if not exists public.regole (
@@ -261,8 +261,11 @@ alter table public.video add column if not exists parole_chiave text[], add colu
 alter table public.consigli add column if not exists perche jsonb;   -- { simile: il video finito a cui somiglia, canale, durata }
 create index if not exists consigli_giorno on public.consigli (giorno);
 
+-- Un Time Extra si prende a limite finito, un permesso fuori orario. Ognuno ha le sue volte.
+alter table public.extra add column if not exists tipo text not null default 'extra' check (tipo in ('extra', 'permesso'));
+
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
-create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 9';
+create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 10';
 
 -- Di base: niente Short, e una regola generale senza limiti (un giorno vuoto non ne ha).
 insert into public.filtri (campo, verso, valore) select 'formato', 'no', 'short' where not exists (select 1 from public.filtri) and not exists (select 1 from public.proprietario);
@@ -313,16 +316,18 @@ begin
   update public.regole set versione = versione + 1, domani = oggi || '{"attiva": false, "eliminata": true}', domani_dal = g + 1 where id = any(p_elimina) and not generale;
 end $$;
 
--- Un Time Extra comincia se oggi ne restano. Se è già aperto, anche da un'altra parte, è quello.
-create or replace function public.usa_extra(p_regola uuid, p_volte int) returns void
+-- Un Time Extra, o un permesso, comincia se oggi ne restano. Se è già aperto, anche da un'altra parte, è quello. Se è aperto l'altro dei due, quello finisce.
+drop function if exists public.usa_extra(uuid, int);
+create or replace function public.usa_extra(p_regola uuid, p_volte int, p_tipo text default 'extra') returns void
 language plpgsql security definer set search_path = '' as $$
 declare g date := public.oggi_sala();
 begin
   if not public.e_mia() then raise exception 'Non è la tua Sala'; end if;
   update public.extra set fine = now() where fine is null and giorno < g;
-  if exists (select 1 from public.extra where regola = p_regola and fine is null) then return; end if;
-  if (select count(*) from public.extra where regola = p_regola and giorno = g) >= p_volte then raise exception 'extra: finiti'; end if;
-  insert into public.extra (giorno, regola) values (g, p_regola) on conflict do nothing;
+  if exists (select 1 from public.extra where regola = p_regola and tipo = p_tipo and fine is null) then return; end if;
+  if (select count(*) from public.extra where regola = p_regola and tipo = p_tipo and giorno = g) >= p_volte then raise exception 'extra: finiti'; end if;
+  update public.extra set fine = now() where regola = p_regola and fine is null;
+  insert into public.extra (giorno, regola, tipo) values (g, p_regola, p_tipo) on conflict do nothing;
 end $$;
 create or replace function public.chiudi_extra(p_regola uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -408,7 +413,7 @@ begin
 end $$;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cento(jsonb), public.oggi_sala(),
-  public.fuso_sala(), public.tempo_sala(), public.salva_regole(jsonb, uuid[]), public.usa_extra(uuid, int), public.chiudi_extra(uuid),
+  public.fuso_sala(), public.tempo_sala(), public.salva_regole(jsonb, uuid[]), public.usa_extra(uuid, int, text), public.chiudi_extra(uuid),
   public.segna(text, uuid[], uuid[], int, int, uuid, date), public.guarda_qui(uuid), public.salva_chiave_youtube(text), public.salva_temi(jsonb) to authenticated;
 grant execute on function public.versione_sala() to anon, authenticated;
 commit;

@@ -5,16 +5,20 @@ import { conta, elenco, maiuscola } from './testi.js';
 
 export const GIORNI = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
 export const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
-const EXTRA = { conExtra: false, exTipo: 'minuti', exMin: 15, exVideo: 1, exTetto: 0, exVolte: 3, exAttesa: 60 };
+const EXTRA = { conExtra: false, exTipo: 'minuti', exMin: 15, exVideo: 1, exTetto: 0, exVolte: 3, exAttesa: 60, conPerm: false, peTipo: 'minuti', peMin: 15, peVideo: 1, peTetto: 0, peVolte: 1, peAttesa: 60 };
 const GIORNO = { pausa: false, tutto: true, fasce: [[1260, 1380]], conLimite: false, limite: 60, ...EXTRA };
 export const COLORI = ['#8E3478', '#D06A1E', '#008C80', '#4A62C9', '#A87400', '#C24B78'], GRIGIO = '#7A6673';
 export const colore = (r) => r.generale ? GRIGIO : COLORI[r.colore % COLORI.length];
 export const TUTTI = [0, 1, 2, 3, 4, 5, 6];
 
 // Una regola come sta nelle tabelle, con tutto quello che manca. Un giorno vuoto non ha né orari né limiti.
+// Prima c'era un Time Extra solo, buono sia a limite finito sia fuori orario. Dove c'è un limite resta Time Extra; dove c'erano solo fasce diventa un permesso.
+const VOCI_EX = ['Tipo', 'Min', 'Video', 'Tetto', 'Volte', 'Attesa'];
+const separa = (g) => g.conPerm !== undefined || !g.conExtra || g.conLimite ? g : { ...g, conExtra: false, conPerm: true, ...Object.fromEntries(VOCI_EX.filter((k) => g['ex' + k] !== undefined).map((k) => ['pe' + k, g['ex' + k]])) };
+// Una regola vale per dei canali oppure per dei temi: "temi" c'è solo nelle seconde.
 export const intera = (r, x) => ({ id: r.id, generale: !!r.generale, nome: r.nome || '', colore: r.colore ?? 0, versione: r.versione ?? null,
-  attiva: r.generale || x.attiva !== false, eliminata: !!x.eliminata, canali: x.canali || [], giorni: x.giorni.map((g) => ({ attivo: true, ...GIORNO, ...g })), eccezioni: x.eccezioni || [] });
-export const daSalvare = ({ attiva, canali, giorni, eccezioni }) => ({ attiva, canali, giorni, eccezioni: eccezioni.map(({ anche, ...e }) => e) });
+  attiva: r.generale || x.attiva !== false, eliminata: !!x.eliminata, canali: x.canali || [], temi: x.temi || null, giorni: x.giorni.map((g) => ({ attivo: true, ...GIORNO, ...separa(g) })), eccezioni: (x.eccezioni || []).map(separa) });
+export const daSalvare = ({ attiva, canali, temi, giorni, eccezioni }) => ({ attiva, canali, ...(temi && { temi }), giorni, eccezioni: eccezioni.map(({ anche, ...e }) => e) });
 
 // ─── Date, scritte come 2026-12-28 ───
 const data = (iso) => new Date(iso + 'T12:00:00Z'), due = (n) => String(n).padStart(2, '0');
@@ -67,22 +71,32 @@ export const fasciaTxt = (f) => hh(f[0]) + '-' + (f[1] === 1440 ? '24:00' : hh(f
 export const fasceTxt = (ff) => !ff.length ? 'pausa' : ff.some((f) => f[1] - f[0] >= 1440) ? 'tutto il giorno' : ff.map(fasciaTxt).join(', ');
 export const limiteTxt = (g) => g.pausa ? '' : g.conLimite ? ', ' + ore(g.limite) : ', senza limite';
 
-// ─── Time Extra: qualche minuto, o qualche video, a tempo finito ───
-// Finisce ai minuti o ai video, al primo dei due che si raggiunge. exTetto e exAttesa a 0: non ci sono.
-export const extraDi = (g) => g.pausa || !g.conExtra || g.tutto && !g.conLimite ? null
-  : { video: g.exTipo === 'video' ? g.exVideo : Infinity, minuti: g.exTipo === 'video' ? g.exTetto || Infinity : g.exMin, volte: g.exVolte, attesa: g.exAttesa };
+// ─── Ancora un po' ───
+// Time Extra: dentro la fascia, a limite finito. Permesso: fuori dalle fasce. Ognuno ha i suoi minuti o video, le sue volte e la sua attesa.
+// Finisce ai minuti o ai video, al primo dei due che si raggiunge. Tetto e attesa a 0: non ci sono.
+export const quanto = (g, k) => ({ video: g[k + 'Tipo'] === 'video' ? g[k + 'Video'] : Infinity, minuti: g[k + 'Tipo'] === 'video' ? g[k + 'Tetto'] || Infinity : g[k + 'Min'], volte: g[k + 'Volte'], attesa: g[k + 'Attesa'] });
+export const extraDi = (g) => g.pausa || !g.conExtra || !g.conLimite ? null : quanto(g, 'ex');
+export const permessoDi = (g) => g.pausa || !g.conPerm || g.tutto ? null : quanto(g, 'pe');
 export const extraStretto = (a, b) => a && b ? { video: Math.min(a.video, b.video), minuti: Math.min(a.minuti, b.minuti), volte: Math.min(a.volte, b.volte), attesa: Math.max(a.attesa, b.attesa) } : null;
 export const extraTxt = (x) => x.video < Infinity ? conta(x.video) + (x.minuti < Infinity ? ', al massimo ' + tanti(x.minuti) : '') : tanti(x.minuti);
+
+// ─── Regole per tema ───
+// Si aggiungono a quella del canale: un video parte solo se lo permettono tutte, e i suoi minuti contano in ognuna. Così non possono mai contraddirsi.
+// Il tema di un video è quello scritto sulla sua scheda. Sotto il 30% la Sala non è sicura, non lo scrive, e qui non conta.
+export const SICURO = 30;
+export const temaDi = (v) => { const [t, q] = Object.entries(v?.temi || {}).sort((a, b) => b[1] - a[1])[0] || []; return q >= SICURO ? t : null; };
 
 // ─── Quale regola vale ───
 // Le regole non hanno un ordine. Quella generale vale per i canali senza una regola loro e, per gli altri, nei giorni che la loro regola non copre.
 // Una regola in pausa è come se non ci fosse.
-export const valeIl = (r, canale, iso) => r.generale || r.attiva && r.canali.includes(canale) && r.giorni[settimana(iso)].attivo;
-export const regolePer = (regole, canale, iso) => { const l = regole.filter((r) => !r.generale && valeIl(r, canale, iso)); return l.length ? l : [regole.find((r) => r.generale)]; };
+export const valeIl = (r, canale, iso) => r.generale || r.attiva && (r.temi || r.canali.includes(canale)) && r.giorni[settimana(iso)].attivo;
+export const regolePer = (regole, canale, iso) => { const l = regole.filter((r) => !r.generale && !r.temi && valeIl(r, canale, iso)); return l.length ? l : [regole.find((r) => r.generale)]; };
 export const giornoDi = (r, iso) => eccezioneIl(r, iso) || r.giorni[settimana(iso)];
 // Le ore di una regola in un giorno, con quelle che arrivano dalla notte prima. Se la regola della notte prima oggi non vale, le sue ore passano alla prima di oggi.
 export function pezziDi(regole, canale, iso, r) {
-  const ieri = piuGiorni(iso, -1), oggi = regolePer(regole, canale, iso);
+  const ieri = piuGiorni(iso, -1);
+  if (r.temi) return unisci([...taglia(aperte(giornoDi(r, iso))), ...(valeIl(r, null, ieri) ? oltre(aperte(giornoDi(r, ieri))) : [])]);
+  const oggi = regolePer(regole, canale, iso);
   return unisci([...taglia(aperte(giornoDi(r, iso))), ...regolePer(regole, canale, ieri).filter((x) => x.id === r.id || r.id === oggi[0].id && !oggi.some((y) => y.id === x.id)).flatMap((x) => oltre(aperte(giornoDi(x, ieri))))]);
 }
 export const pezzi = (regole, canale, iso) => unisci(regolePer(regole, canale, iso).flatMap((r) => pezziDi(regole, canale, iso, r)));
