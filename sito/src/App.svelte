@@ -26,7 +26,7 @@
   import Avvio from './pagine/Avvio.svelte';
   import Guasto from './pagine/Guasto.svelte';
 
-  const VOCI = [['home', 'Home'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['visti', 'Cronologia'], ['statistiche', 'Statistiche'], ['archivio', 'Archivio']];
+  const VOCI = [['home', 'Home'], ['playlist', 'Playlist'], ['canali', 'Canali'], ['interessi', 'Interessi'], ['visti', 'Cronologia'], ['archivio', 'Archivio']];
   const RIGHE = {
     rete: ['Supabase non risponde.', 'Quello che cambi resta su questo computer e si salva da solo appena risponde.'],
     nonSalvato: ['Forse una modifica non è salvata.', 'Supabase ha dato un errore. Ricarica la pagina: se la modifica manca, rifalla.'],
@@ -36,7 +36,7 @@
   };
   // Senza internet resta solo quello che un'aggiunta sa mostrare lo stesso, se ce n'è una.
   let ridotta = $derived(!sala.internet && sala.fase === 'dentro' ? aggiunte.senzaRete : null);
-  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 6), ...sue, ...VOCI.slice(6)]);
+  let sue = $derived(aggiunte.voci.filter((v) => !ridotta || v.chiave === ridotta.voce).map((v) => [v.chiave, v.nome, v.forma])), voci = $derived(ridotta ? sue : [...VOCI.slice(0, 5), ...sue, ...VOCI.slice(5)]);
   let sua = $derived(aggiunte.voci.find((v) => v.chiave === (ridotta && !(rotta.pagina === 'video' && (sala.ultima || ridotta.video.has(rotta.id))) ? ridotta.voce : rotta.pagina)));
   let corpo = $state();
   // Tornando indietro ci si ritrova dov'era. Le altre pagine si aprono dall'alto.
@@ -56,7 +56,8 @@
       <div class="marchio">Sala</div>
       {#each voci as [k, nome, forma] (k)}<a href="#/{k}" aria-current={rotta.pagina === k || ridotta ? 'page' : undefined}><Icona nome={k} {forma} />{nome}</a>{/each}
       {#if ridotta}<span class="fondo"></span>{:else}
-      <a class="fondo" href="#/regole" aria-current={rotta.pagina === 'regole' || rotta.pagina === 'analisi' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
+      <a class="fondo" href="#/statistiche" aria-current={rotta.pagina === 'statistiche' ? 'page' : undefined}><Icona nome="statistiche" />Statistiche</a>
+      <a href="#/regole" aria-current={rotta.pagina === 'regole' || rotta.pagina === 'analisi' ? 'page' : undefined}><Icona nome="regole" />Regole</a>
       <a href="#/impostazioni" aria-current={rotta.pagina === 'impostazioni' ? 'page' : undefined}><Icona nome="impostazioni" />Impostazioni</a>{/if}
       {#if sala.fase === 'dentro'}<TempoMenu />{/if}
       {#if !ridotta}<div class="uscita"><Uscita /></div>{/if}
