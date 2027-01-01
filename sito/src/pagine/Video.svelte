@@ -68,8 +68,9 @@
   let nero = $state(false), iniziato = false, inizio = 0, fermoDa = 0;
   let partito = $state(false), caduta = false;
   $effect(() => { if (pronta && dove && !partito && !nonPuo && tempo.giorno && modo !== 'finito') { partito = true; avvia(); } });
+  // Mentre il pezzo si smonta Svelte fa leggere i valori di prima: se intanto si è aperto un altro video, lo si sa solo un attimo dopo.
   $effect(() => { const f = () => { if (document.hidden) manda(); }; document.addEventListener('visibilitychange', f); addEventListener('pagehide', manda); addEventListener('keydown', tasti);
-    return () => { chiuso = true; if (!va && palco.id === id && rotta.pagina !== 'video') palco.id = ''; saluta(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; if (tempo.player === comandi) tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
+    return () => { chiuso = true; const suo = id, fermo = !va; queueMicrotask(() => { if (fermo && palco.id === suo && rotta.pagina !== 'video') palco.id = ''; }); saluta(); clearInterval(giro); p?.destroy?.(); tempo.suona = null; tempo.video = null; if (tempo.player === comandi) tempo.player = null; document.removeEventListener('visibilitychange', f); removeEventListener('pagehide', manda); removeEventListener('keydown', tasti); }; });
 
   function chiudiPlayer() { clearInterval(giro); clearTimeout(lento); p?.destroy?.(); p = null; va = corre = nero = false; if (modo === 'va' || modo === 'carica') modo = 'chiuso'; }
   let lento;
