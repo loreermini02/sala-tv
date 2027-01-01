@@ -4,7 +4,7 @@
 import { conta, elenco, maiuscola } from './testi.js';
 
 export const GIORNI = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+export const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const EXTRA = { conExtra: false, exTipo: 'minuti', exMin: 15, exVideo: 1, exTetto: 0, exVolte: 3, exAttesa: 60 };
 const GIORNO = { pausa: false, tutto: true, fasce: [[1260, 1380]], conLimite: false, limite: 60, ...EXTRA };
 export const COLORI = ['#8E3478', '#D06A1E', '#008C80', '#4A62C9', '#A87400', '#C24B78'], GRIGIO = '#7A6673';

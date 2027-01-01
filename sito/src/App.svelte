@@ -9,7 +9,8 @@
   import Video from './pagine/Video.svelte';
   import Canali from './pagine/Canali.svelte';
   import Canale from './pagine/Canale.svelte';
-  import Elenco from './pagine/Elenco.svelte';
+  import Archivio from './pagine/Archivio.svelte';
+  import Cronologia from './pagine/Cronologia.svelte';
   import Impostazioni from './pagine/Impostazioni.svelte';
   import Regole from './pagine/Regole.svelte';
   import Interessi from './pagine/Interessi.svelte';
@@ -70,7 +71,8 @@
         {:else if grande}
         {:else if rotta.pagina === 'canali'}<Canali />
         {:else if rotta.pagina === 'canale'}{#key rotta.id}<Canale id={rotta.id} />{/key}
-        {:else if rotta.pagina === 'visti' || rotta.pagina === 'archivio'}{#key rotta.pagina}<Elenco quale={rotta.pagina} />{/key}
+        {:else if rotta.pagina === 'visti'}<Cronologia />
+        {:else if rotta.pagina === 'archivio'}<Archivio />
         {:else if rotta.pagina === 'playlist'}{#key rotta.id}<Playlist id={rotta.id} />{/key}
         {:else if rotta.pagina === 'regole'}<Regole />
         {:else if rotta.pagina === 'interessi'}<Interessi />
