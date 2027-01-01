@@ -55,7 +55,7 @@
 </script>
 {#snippet ripiani()}{#if inizio}
   <div class="testa"><h3>Che cosa ti interessa?</h3></div>
-  <p class="nota spiega">Tocca i temi che ti interessano: vanno in Auto, e la Sala impara quanto contano da quello che finisci. Se vuoi, poi li ordini tu.</p>
+  <p class="nota spiega">Premi i temi che ti interessano: partono da Auto, e la Sala impara quanto contano da quello che finisci. Se vuoi, poi li ordini tu.</p>
   <ListaTemi {ha} {premi} />{:else}
   <div class="testa"><h3>Quanto ti interessa ogni tema?</h3><button class="tasto" onclick={() => { scelgo = true; }}><Icona nome="piu" lato={18} spesso={2.4} />Aggiungi un tema</button></div>
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più, con × li rimuovi.{solo ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
