@@ -24,6 +24,7 @@
   // Il video può uscire dal catalogo mentre va, per esempio smettendo di seguire il canale: qui si tiene com'era.
   let com, tolto = $state(false), v = $derived(com = trovato || altro || com), pronta = $derived(!!v);
   let dove = $state(), modo = $state('carica');   // carica, va, finito, fermo, altrove, rimosso, soloYoutube
+  let daDove = '';   // da dove è stato aperto, per le Statistiche: si decide una volta sola, perché poi il canale si può seguire
   let punto = $state(0), vel = $state(1), va = $state(false), appenaVisto = $state(false), dettagli = $state.raw(null), attesa = $state(false);
   // Aperto da una playlist: finito questo, si può passare al prossimo che non si è ancora visto. Da solo non parte niente.
   let lista = $derived(da ? sala.playlist.find((p) => p.id === da) : null), dopo = $derived(lista ? sala.videoDi({ ids: lista.ids.slice(lista.ids.indexOf(id) + 1) }).find((x) => x.stato !== 'visto' && x.stato !== 'rotto') : null);
@@ -116,15 +117,16 @@
   }
   async function manda() {
     if (!secondi && Math.abs(punto - prima) < 1) return;
-    const dati = { p_video: id, p_regole: paga?.regole || [], p_extra: paga?.extra || [], p_secondi: secondi, p_punto: Math.floor(punto), p_dispositivo: dispositivo() };
-    const giorno = tempo.giorno, x = { video: id, visto: null, ...sala.visioni[id] }, soglia = v.durata && punto * 100 >= v.durata * sala.imp.soglia_visto;
+    daDove ||= da ? 'playlist' : palco.trovato ? 'ricerca' : v.seguito ? 'canale' : v.origine === 'singolo' ? 'ricerca' : 'suggeriti';
+    const dati = { p_video: id, p_regole: paga?.regole || [], p_extra: paga?.extra || [], p_secondi: secondi, p_punto: Math.floor(punto), p_dispositivo: dispositivo(), p_via: daDove };
+    const ora = { p_giorno: tempo.giorno, p_fine: new Date(tempo.ms()).toISOString() }, x = { video: id, visto: null, ...sala.visioni[id] }, soglia = v.durata && punto * 100 >= v.durata * sala.imp.soglia_visto;
     if (soglia && !x.visto) { appenaVisto = true; x.visto = new Date().toISOString(); }
     sala.visioni = { ...sala.visioni, [id]: { ...x, punto: dati.p_punto, guardati: (x.guardati || 0) + secondi, ultima: new Date().toISOString() } };
     if (!tolto && !sala.video.some((y) => y.id === id)) { const c = consiglio?.dati || dettagli; if (c) sala.video = [c, ...sala.video]; }
     secondi = 0; conta = 0; prima = punto; sala.ricorda();
-    if (!sala.internet) { sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); return; }
+    if (!sala.internet) { sala.salva({ f: 'segna', v: { ...dati, ...ora } }); return; }
     try { if (await fai('segna', dati) === false && !chiuso) { p?.pauseVideo?.(); modo = 'altrove'; } }
-    catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: { ...dati, p_giorno: giorno } }); else sala.inciampa(e); }
+    catch (e) { if (tipoDi(e) === 'rete') sala.salva({ f: 'segna', v: { ...dati, ...ora } }); else sala.inciampa(e); }
   }
   // Se a fermarlo è il tempo finito si segna, così poi non sembra un video lasciato a metà.
   const saluta = () => { const tempo = p && iniziato && scaduto && modo !== 'finito'; return manda().then(() => { if (tempo) sala.fermato(id); }); };

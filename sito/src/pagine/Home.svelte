@@ -6,7 +6,7 @@
 <script>
   import { sala } from '../lib/sala.svelte.js';
   import Segnalibro from '../pezzi/Segnalibro.svelte';
-  import { vai } from '../lib/rotta.svelte.js';
+  import { vai, palco } from '../lib/rotta.svelte.js';
   import { piano, quando, ora, conta, elenco, minuto, videoDa, eCanale } from '../lib/testi.js';
   import { fuori, aggiungi as metti } from '../lib/fuori.svelte.js';
   import { apre } from '../lib/moto.js';
@@ -23,6 +23,7 @@
   import Logo from '../pezzi/Logo.svelte';
 
   let parole = $derived(piano(stato.q).split(/\s+/).filter(Boolean)), cercando = $derived(parole.length > 0);
+  $effect(() => { palco.cerca = cercando; return () => { palco.cerca = false; }; });
   // Un filtro per ogni interesse acceso che ha davvero dei video: la Sala lo ritiene presente se vale almeno 30%.
   let filtri = $derived(sala.accesi.map((i) => ({ id: i.tema, nome: sala.temaDi.get(i.tema)?.nome, n: sala.home.filter((v) => v.temi?.[i.tema] >= 30).length })).filter((f) => f.n).sort((a, b) => b.n - a.n));
   // Quando una regola è fuori tempo, i canali delle altre possono essere ancora aperti. E con il tempo contato, cosa si riesce a finire.

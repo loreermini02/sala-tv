@@ -264,6 +264,55 @@ create index if not exists consigli_giorno on public.consigli (giorno);
 -- Un Time Extra si prende a limite finito, un permesso fuori orario. Ognuno ha le sue volte.
 alter table public.extra add column if not exists tipo text not null default 'extra' check (tipo in ('extra', 'permesso'));
 
+-- ─── Statistiche ───
+-- Un pezzo per ogni volta che un video va avanti: quando, quanto, fin dove e da dove è stato aperto. Senza legame con "video": tolto il video, il tempo guardato resta.
+create table if not exists public.pezzi (
+  id bigint generated always as identity primary key,
+  video text not null,
+  inizio timestamptz not null,
+  fine timestamptz not null,
+  secondi int not null check (secondi >= 0),   -- davvero in riproduzione
+  punto int not null default 0,                -- secondo del video raggiunto
+  via text check (via in ('canale', 'suggeriti', 'ricerca', 'playlist')),
+  check (fine >= inizio)
+);
+create index if not exists pezzi_fine on public.pezzi (fine desc);
+-- Com'era ogni regola, e da quale giorno. "dati" vuoto: da quel giorno la regola non c'è più.
+create table if not exists public.regole_storia (
+  regola uuid not null,
+  dal date not null,
+  generale boolean not null default false,
+  nome text not null default '',
+  colore int not null default 0,
+  dati jsonb,
+  primary key (regola, dal)
+);
+-- La storia si scrive da sola quando cambia una regola. Un giorno conta con la regola che valeva quella mattina, quindi le modifiche di oggi partono da domani.
+create or replace function public.ricorda_regola() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare g date := public.oggi_sala(); passata boolean := coalesce(new.domani_dal <= g, false); adesso jsonb := case when passata then new.domani else new.oggi end;
+begin
+  if tg_op = 'DELETE' then
+    delete from public.regole_storia where regola = old.id and dal > g;
+    if (select dati is not null from public.regole_storia where regola = old.id order by dal desc limit 1) then
+      insert into public.regole_storia values (old.id, g, old.generale, old.nome, old.colore, null) on conflict (regola, dal) do update set dati = null;
+    end if;
+    return null;
+  end if;
+  -- La prima volta si segna com'è adesso, tranne se è nata oggi e parte da domani.
+  if not exists (select 1 from public.regole_storia where regola = new.id) and not adesso ? 'eliminata' and (new.domani is null or passata or adesso -> 'attiva' is distinct from 'false') then
+    insert into public.regole_storia values (new.id, g, new.generale, new.nome, new.colore, adesso);
+  end if;
+  delete from public.regole_storia where regola = new.id and dal > g;
+  if new.domani is not null and not passata then
+    insert into public.regole_storia values (new.id, new.domani_dal, new.generale, new.nome, new.colore, case when not new.domani ? 'eliminata' then new.domani end);
+  end if;
+  update public.regole_storia set nome = new.nome, colore = new.colore where regola = new.id;
+  return null;
+end $$;
+create or replace trigger ricorda_regola after insert or update or delete on public.regole for each row execute function public.ricorda_regola();
+update public.regole r set versione = versione where not exists (select 1 from public.regole_storia s where s.regola = r.id);
+
 -- La pagina controlla che le tabelle siano quelle che si aspetta. Dice solo un numero, quindi risponde anche prima dell'accesso.
 create or replace function public.versione_sala() returns int language sql immutable set search_path = '' as 'select 10';
 
@@ -338,10 +387,13 @@ end $$;
 
 -- Segna i secondi guardati, alle regole che contano adesso o al loro Time Extra. Risponde falso se si sta guardando altrove: allora qui ci si ferma.
 -- p_giorno c'è solo per i secondi arrivati in ritardo, dopo un guasto: vanno al giorno giusto e non prendono il posto di nessuno.
+-- p_fine: a che ora finiscono i secondi in ritardo. Se manca vanno nei minuti del giorno, ma non tra i pezzi.
 drop function if exists public.segna(text, uuid, int, int, uuid);
-create or replace function public.segna(p_video text, p_regole uuid[], p_extra uuid[], p_secondi int, p_punto int, p_dispositivo uuid, p_giorno date default null) returns boolean
+drop function if exists public.segna(text, uuid[], uuid[], int, int, uuid, date);
+create or replace function public.segna(p_video text, p_regole uuid[], p_extra uuid[], p_secondi int, p_punto int, p_dispositivo uuid, p_giorno date default null, p_via text default null, p_fine timestamptz default null) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare mio boolean; g date := least(coalesce(p_giorno, public.oggi_sala()), public.oggi_sala());
+  f timestamptz := case when p_giorno is null then now() else least(p_fine, now()) end; i timestamptz := f - make_interval(secs => p_secondi);
 begin
   if not public.e_mia() then raise exception 'Non è la tua Sala'; end if;
   if p_secondi not between 0 and 3600 then raise exception 'Secondi non validi'; end if;
@@ -361,8 +413,29 @@ begin
     from public.video x, public.impostazioni i where x.id = p_video
     on conflict (video) do update set punto = excluded.punto, guardati = v.guardati + excluded.guardati,
       visto = coalesce(v.visto, excluded.visto), ultima = now();
+  -- Lo stesso video che va avanti è un pezzo solo; dopo una pausa ne comincia un altro. Qualche secondo di margine serve a chi arriva in ritardo.
+  if p_secondi > 0 and f is not null then
+    update public.pezzi z set inizio = least(z.inizio, i), fine = greatest(z.fine, f), secondi = z.secondi + p_secondi, punto = case when f >= z.fine then p_punto else z.punto end
+      where z.id = (select x.id from public.pezzi x where x.video = p_video and x.fine >= i - interval '20 seconds' and x.inizio <= f + interval '20 seconds' order by x.fine desc limit 1);
+    if not found then insert into public.pezzi (video, inizio, fine, secondi, punto, via) values (p_video, i, f, p_secondi, p_punto, p_via); end if;
+  end if;
   return true;
 end $$;
+
+-- Tutto quello che serve alla pagina Statistiche, in due anni: due periodi da 12 mesi da confrontare.
+-- pezzi: [video, inizio, fine, secondi, punto, via]; minuti: [giorno, regola, secondi]; extra: [giorno, regola, tipo, secondi]; regole: ogni versione col giorno da cui vale.
+create or replace function public.statistiche_sala() returns jsonb
+language sql stable set search_path = '' as $$
+  with p as (select * from public.pezzi where fine > now() - interval '740 days'), da as (select public.oggi_sala() - 740 g)
+  select jsonb_build_object(
+    'pezzi', (select coalesce(jsonb_agg(jsonb_build_array(video, extract(epoch from inizio)::bigint, extract(epoch from fine)::bigint, secondi, punto, via) order by inizio), '[]') from p),
+    'video', (select coalesce(jsonb_object_agg(v.id, jsonb_build_object('titolo', v.titolo, 'durata', v.durata, 'canale', v.canale, 'nome', c.nome, 'logo', c.logo,
+      'tema', (select t.key from jsonb_each_text(v.temi) t where t.value::numeric >= 30 order by t.value::numeric desc, t.key limit 1))), '{}')
+      from public.video v join public.canali c on c.id = v.canale where v.id in (select video from p)),
+    'minuti', (select coalesce(jsonb_agg(jsonb_build_array(x.giorno, x.regola, x.s)), '[]') from (select giorno, regola, sum(secondi) s from public.minuti, da where giorno >= da.g group by giorno, regola) x),
+    'extra', (select coalesce(jsonb_agg(jsonb_build_array(e.giorno, e.regola, e.tipo, e.secondi)), '[]') from public.extra e, da where e.giorno >= da.g),
+    'regole', (select coalesce(jsonb_agg(to_jsonb(s) order by s.dal, s.regola), '[]') from public.regole_storia s))
+$$;
 
 -- "Guarda qui": prende il posto dell'altro dispositivo.
 create or replace function public.guarda_qui(p_dispositivo uuid) returns void
@@ -399,10 +472,10 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['proprietario','temi','interessi','canali','filtri','video','visioni','minuti','in_onda','playlist','playlist_video','regole','extra','consigli','ricerche','impostazioni'] loop
+  foreach t in array array['proprietario','temi','interessi','canali','filtri','video','visioni','minuti','in_onda','playlist','playlist_video','regole','regole_storia','extra','pezzi','consigli','ricerche','impostazioni'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
-    if t in ('proprietario', 'temi', 'minuti', 'in_onda', 'ricerche', 'regole', 'extra') then
+    if t in ('proprietario', 'temi', 'minuti', 'in_onda', 'ricerche', 'regole', 'regole_storia', 'extra', 'pezzi') then
       execute format('grant select on public.%I to authenticated', t);
     elsif t = 'impostazioni' then execute 'grant select, update on public.impostazioni to authenticated';
     else execute format('grant select, insert, update, delete on public.%I to authenticated', t);
@@ -414,6 +487,6 @@ end $$;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.e_mia(), public.prendi_sala(), public.somma_cento(jsonb), public.oggi_sala(),
   public.fuso_sala(), public.tempo_sala(), public.salva_regole(jsonb, uuid[]), public.usa_extra(uuid, int, text), public.chiudi_extra(uuid),
-  public.segna(text, uuid[], uuid[], int, int, uuid, date), public.guarda_qui(uuid), public.salva_chiave_youtube(text), public.salva_temi(jsonb) to authenticated;
+  public.segna(text, uuid[], uuid[], int, int, uuid, date, text, timestamptz), public.statistiche_sala(), public.guarda_qui(uuid), public.salva_chiave_youtube(text), public.salva_temi(jsonb) to authenticated;
 grant execute on function public.versione_sala() to anon, authenticated;
 commit;
