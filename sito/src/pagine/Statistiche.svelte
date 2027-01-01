@@ -3,15 +3,16 @@
   import { vai } from '../lib/rotta.svelte.js';
   import { sala } from '../lib/sala.svelte.js';
   import { tempo } from '../lib/tempo.svelte.js';
+  import { cal } from '../lib/calendario.svelte.js';
   import { guardato } from '../lib/guardato.svelte.js';
   import { PERIODI, POCHI, SUBITO, andamento, conti, diSessione, differenze, limiti, punte, spiega } from '../lib/statistiche.js';
   import { GIORNI, colore, corto, conArt, dataTxt, ore as inOre, piuGiorni, settimana } from '../lib/orari.js';
   import { conta, maiuscola } from '../lib/testi.js';
+  import GoogleCalendar from '../pezzi/GoogleCalendar.svelte';
   import Copertina from '../pezzi/Copertina.svelte';
   import Icona from '../pezzi/Icona.svelte';
   import RegolaVista from '../pezzi/RegolaVista.svelte';
   import Logo from '../pezzi/Logo.svelte';
-  const PAUSA = 5;   // minuti di pausa che non interrompono una sessione
   const leggi = () => guardato.leggi().catch((e) => sala.inciampa(e));
   leggi();
   let pezzi = $derived(guardato.pezzi), dati = $derived(guardato.dati);
@@ -19,7 +20,7 @@
   let dal = $derived(pezzi[0]?.giorno || tempo.giorno), soglia = $derived(sala.imp.soglia_visto);
   // I giorni del periodo per cui ci sono dati: la media non conta quelli in cui la Sala ancora non registrava.
   const giorniFra = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5) + 1;
-  let c = $derived(conti(pezzi, dati, fine, giorni, soglia, PAUSA)), prec = $derived(piuGiorni(fine, 1 - 2 * giorni) >= dal ? conti(pezzi, dati, piuGiorni(fine, -giorni), giorni, soglia, PAUSA) : null);
+  let c = $derived(conti(pezzi, dati, fine, giorni, soglia, cal.pausa)), prec = $derived(piuGiorni(fine, 1 - 2 * giorni) >= dal ? conti(pezzi, dati, piuGiorni(fine, -giorni), giorni, soglia, cal.pausa) : null);
   const min = (n) => inOre(n > 0 ? Math.max(1, Math.round(n)) : 0), pct = (a, b) => (b ? Math.round(a * 100 / b) : 0), due = (h) => String(h % 24).padStart(2, '0') + ':00', ora = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
   const finitiDi = (r) => (r.video ? numero(r.finiti) + ' di ' + numero(r.video) : 'Nessuno');
   const numero = (n) => n.toLocaleString('it', { useGrouping: 'always' }), breve = (g) => dataTxt(g).replace(/ (...).*/, ' $1');
@@ -35,7 +36,7 @@
   const sigla = (x, i) => giorni === 7 ? corto(settimana(x.g)) : giorni === 30 ? (i % 5 === 4 ? breve(x.g) : '') : (i % 9 === 4 ? dataTxt(x.g).split(' ')[1].slice(0, 3) : '');
   function tocca(x) { if (passo > 1) { giorni = 7; const f = piuGiorni(x.g, 6); fine = f > tempo.giorno ? tempo.giorno : f; scelto = ''; } else scelto = x.g; }
   // Il giorno scelto, sessione per sessione.
-  let delGiorno = $derived(pezzi.filter((p) => p.giorno === giorno)), diario = $derived(diSessione(delGiorno, (p) => p, PAUSA).map((s) => {
+  let delGiorno = $derived(pezzi.filter((p) => p.giorno === giorno)), diario = $derived(diSessione(delGiorno, (p) => p, cal.pausa).map((s) => {
     const m = new Map(); for (const p of s.titoli) { const v = m.get(p.video) || m.set(p.video, { ...dati.get(p.video), id: p.video, m: 0, q: 0 }).get(p.video); v.m += p.m; v.q = v.durata ? Math.max(v.q, p.punto * 100 / v.durata) : null; } return { ...s, video: [...m.values()] }; }));
   // Un giorno con tanti video non allunga la pagina: prima i primi 5, poi 10 per volta. Se ne resta fuori uno solo, si mostra anche quello.
   const PRIMI = 5, ALTRI = 10; let aperti = $state({ g: '', n: PRIMI });
@@ -107,7 +108,7 @@
     <div><dt>Media al giorno</dt><dd>{min(c.minuti / Math.max(1, giorniFra(daQuando, fine)))}</dd>{#if prec}{@render confronto(c.minuti / giorni, prec.minuti / giorni)}{/if}</div>
     <div><dt>Video aperti</dt><dd>{numero(c.video)}</dd>{#if prec}{@render confronto(c.video, prec.video, numero)}{/if}<span class="nota">Di {conta(c.canali.length, 'canale', 'canali')}. Se riprendi un video, conta una volta sola</span></div>
     <div><dt>Video finiti</dt><dd>{numero(c.finiti)}</dd>{#if prec}{@render confronto(c.finiti, prec.finiti, numero, true)}{/if}<span class="nota">{pct(c.finiti, c.video)}% dei video aperti</span></div>
-    <div><dt>Sessioni</dt><dd>{numero(c.sessioni)}</dd>{#if prec}{@render confronto(c.sessioni, prec.sessioni, numero)}{/if}<span class="nota">Video di fila, con pause fino a {PAUSA} min. {c.sessioni === 1 ? 'È durata ' + min(c.media) : 'In media ' + min(c.media) + ', la più lunga ' + min(c.massima)}</span></div>
+    <div><dt>Sessioni</dt><dd>{numero(c.sessioni)}</dd>{#if prec}{@render confronto(c.sessioni, prec.sessioni, numero)}{/if}<span class="nota">Video di fila, con pause fino a {cal.pausa} min. {c.sessioni === 1 ? 'È durata ' + min(c.media) : 'In media ' + min(c.media) + ', la più lunga ' + min(c.massima)}</span></div>
   </dl>
 
   <section><div class="testa"><h2>Quanto guardi ogni {passo > 1 ? "settimana" : "giorno"}</h2><span class="letto" role="status">{#if letto}<strong>{min(letto.m)}</strong> {passo > 1 ? 'nella settimana ' + (['1', '8', '11'].includes(String(Number(letto.g.slice(8)))) ? 'dell’' : 'del ') + dataTxt(letto.g, tempo.giorno) : giornoTxt(letto.g).toLowerCase()}{/if}</span></div>
@@ -170,6 +171,7 @@
   {:else}<section><h2>Quando, che cosa e come guardi</h2><p class="frase">Per questa parte servono almeno {POCHI} video. In questo periodo ne hai {c.video === 1 ? 'aperto 1' : 'aperti ' + c.video}.</p></section>{/if}
   {/if}
   {/if}
+  <section id="google-calendar"><GoogleCalendar /></section>
 </div>
 <style>
   .capo { padding: 8px 0 20px; color: var(--tenue); }
