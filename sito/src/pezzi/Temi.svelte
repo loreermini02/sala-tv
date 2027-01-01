@@ -1,8 +1,9 @@
 <script>
   // Gli interessi: quanto conta ogni tema e, se c'è la cronologia, quanto se ne guarda. Sta nella pagina Interessi; nella guida ("solo": temi) a salvare pensa lei.
   // Con "solo": canali, i canali che si guardano su YouTube, coi colori degli stessi temi: nella guida e in Canali. nuovi: si comincia da quelli che non si seguono.
+  import { tick } from 'svelte';
   import { analisi } from '../lib/analisi.svelte.js';
-  import { ENTRA, perTema } from '../lib/abitudini.js';
+  import { ENTRA, dentro, perTema } from '../lib/abitudini.js';
   import { sala } from '../lib/sala.svelte.js';
   import { DETTI } from '../lib/rete.js';
   import { GRIGIO, sfumature } from '../lib/colori.js';
@@ -11,6 +12,7 @@
   import CanaliVisti from './CanaliVisti.svelte';
   import Icona from './Icona.svelte';
   import Lampada from './Lampada.svelte';
+  import ListaTemi from './ListaTemi.svelte';
   import Riepilogo from './Riepilogo.svelte';
   import Ripiani from './Ripiani.svelte';
   import Torte from './Torte.svelte';
@@ -40,18 +42,27 @@
   let piccoli = $derived(new Set(quote.slice(4).filter(([, q]) => q < ENTRA).map(([t]) => t)));
   let voluta = $derived(parteVoluta(analisi.ripiani, sala.forzeDi)), torte = $derived([youtube && { id: 'youtube', titolo: 'Prima, su YouTube', corto: 'YouTube', dove: 'su YouTube', dentro: conta(nel.length, 'video', 'video'), sotto: 'Dai canali a cui torni', quote: quota, piccoli, vuota: 'In questo periodo non hai aperto video.' },
     nellaSala && { id: 'sala', titolo: 'Adesso, nella Sala', corto: 'Sala', dove: 'nella Sala', dentro: conta(sala.uso.finiti, 'video', 'video'), sotto: 'Negli ultimi ' + DA + ' giorni', quote: quoteSala },
-    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dove: 'di quello che vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: 'Hai rimosso tutti i temi.' }].filter(Boolean));
+    { id: 'vorresti', titolo: 'Quello che vorresti', corto: 'Vorresti', dove: 'di quello che vorresti', dentro: conta(voluta.size, 'interesse', 'interessi'), sotto: 'Dai ripiani qui sotto', quote: voluta, vuota: inizio ? 'Non hai ancora scelto nessun tema.' : 'Hai rimosso tutti i temi.' }].filter(Boolean));
   let segni = $derived(nellaSala ? new Map([...fuoriPosto(analisi.ripiani, sala.uso, sala.forzeDi, sala.daQuando)].filter(([t]) => !analisi.zitto(t))) : new Map());
   let piena = $derived(sala.miei.length > 0 || sala.seguiti.length > 0), cose = $derived(analisi.cambiati.length);
+  // Senza cronologia e senza nessun interesse i ripiani sarebbero vuoti: al loro posto c'è l'elenco dei temi, finché non si salva o si chiede di ordinarli.
+  let ordino = $state(false), scelti = $derived(Object.keys(analisi.ripiani).length), inizio = $derived(!solo && !analisi.c && !sala.miei.length && !(ordino && scelti));
+  $effect(() => { if (!scelti) ordino = false; });
+  let casa = $state();
+  function ordina() { ordino = true; tick().then(() => casa?.scrollIntoView({ block: 'start' })); }
+  const ha = (t) => dentro(analisi.ripiani[t]), premi = (t) => ha(t) ? analisi.sposta(t, 'rimossi') : analisi.aggiungi(t);
   function salva() { analisi.salva({ canali: false }); sala.avverti('Salvato nella Sala.'); }
 </script>
-{#snippet ripiani()}
+{#snippet ripiani()}{#if inizio}
+  <div class="testa"><h3>Che cosa ti interessa?</h3></div>
+  <p class="nota spiega">Tocca i temi che ti interessano: vanno in Auto, e la Sala impara quanto contano da quello che finisci. Se vuoi, poi li ordini tu.</p>
+  <ListaTemi {ha} {premi} />{:else}
   <div class="testa"><h3>Quanto ti interessa ogni tema?</h3><button class="tasto" onclick={() => { scelgo = true; }}><Icona nome="piu" lato={18} spesso={2.4} />Aggiungi un tema</button></div>
   <p class="nota spiega">Trascina più in alto i temi che ti interessano di più, con × li rimuovi.{solo ? ' Potrai cambiare idea quando vuoi, da Interessi.' : ''}</p>
   <div class="nota chiave"><span><Lampada />Suggeriti accesi: arrivano anche video di canali che non segui</span><span><Lampada spenta />Suggeriti spenti</span><span>Clicca sulla lampadina per cambiare</span></div>
-  <Ripiani {temi} {segni} />
+  <Ripiani {temi} {segni} />{/if}
 {/snippet}
-{#if solo !== 'canali'}<section>
+{#if solo !== 'canali'}<section bind:this={casa}>
   <div class="carta">
     {#if !analisi.c}{#if nellaSala}<Torte {torte} temi={ordine} {tinta} />{/if}{@render ripiani()}
     {:else if analisi.pronti}
@@ -72,7 +83,7 @@
   {#if solo}<CanaliVisti {nuovi} tema={(t) => ({ nome: nome(t), tinta: tinta(t) })} />{/if}
   <p class="nota fondo">Google dice quali video hai aperto e quando, non quanto ne hai visto: per questo qui si contano i video, non i minuti. L’elenco dei video resta in questo browser. In Supabase vanno solo le scelte che salvi. In un altro browser, o nell’app, si carica di nuovo il file.</p>
 {/if}
-{#if !solo && cose}<div class="salva"><strong aria-live="polite">{piena ? 'Da salvare: ' : 'Hai scelto '}{conta(cose, 'interesse', 'interessi')}</strong><button class="tasto forte" onclick={() => { riepilogo = true; }}>Salva nella Sala</button>{#if analisi.toccato}<button class="link" onclick={() => analisi.dimentica()}>Annulla le modifiche</button>{/if}</div>{/if}
+{#if !solo && cose}<div class="salva"><strong aria-live="polite">{piena ? 'Da salvare: ' : 'Hai scelto '}{conta(cose, 'interesse', 'interessi')}</strong><button class="tasto forte" onclick={() => { riepilogo = true; }}>Salva nella Sala</button>{#if inizio}<button class="tasto" onclick={ordina}>Scegli quanto contano</button>{/if}{#if analisi.toccato}<button class="link" onclick={() => analisi.dimentica()}>Annulla le modifiche</button>{/if}</div>{/if}
 {#if riepilogo}<Riepilogo {nome} {salva} chiudi={() => { riepilogo = false; }} />{/if}
 {#if scelgo}<TuttiTemi chiudi={() => { scelgo = false; }} />{/if}
 <style>
